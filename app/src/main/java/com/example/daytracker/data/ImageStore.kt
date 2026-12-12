@@ -1,0 +1,99 @@
+package com.example.daytracker.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import java.io.File
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** Event photos live only in this app's private storage on the phone (they are not synced). */
+object ImageStore {
+    private const val DIR = "event_images"
+    private const val MAX_SIDE = 1024
+
+    fun file(context: Context, name: String): File = File(File(context.filesDir, DIR), name)
+
+    /** Copies a picked image into app storage (scaled down, upright, JPEG). Returns its file name. */
+    fun save(context: Context, uri: Uri): String? {
+        return try {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+            val decoded = resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: return null
+
+            val rotation = try {
+                resolver.openInputStream(uri)?.use { stream ->
+                    when (ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                    )) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            } catch (_: Exception) {
+                0f
+            }
+
+            val scale = MAX_SIDE.toFloat() / max(decoded.width, decoded.height)
+            val matrix = Matrix().apply {
+                if (rotation != 0f) postRotate(rotation)
+                if (scale < 1f) postScale(scale, scale)
+            }
+            val result = if (rotation != 0f || scale < 1f) {
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            } else {
+                decoded
+            }
+
+            val name = UUID.randomUUID().toString() + ".jpg"
+            val target = file(context, name)
+            target.parentFile?.mkdirs()
+            target.outputStream().use { result.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            name
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Reads a stored photo, decoded no larger than needed for [maxSide] pixels. */
+    fun load(context: Context, name: String, maxSide: Int): Bitmap? {
+        if (name.isBlank()) return null
+        return try {
+            val f = file(context, name)
+            if (!f.exists()) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, bounds)
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun delete(context: Context, name: String) {
+        if (name.isNotBlank()) file(context, name).delete()
+    }
+
+    fun deleteAll(context: Context) {
+        File(context.filesDir, DIR).deleteRecursively()
+    }
+
+    /** Removes photo files no live event uses any more (cancelled edits, deleted events). */
+    fun prune(context: Context, keep: Set<String>) {
+        File(context.filesDir, DIR).listFiles()?.forEach { if (it.name !in keep) it.delete() }
+    }
+}

@@ -1,5 +1,18 @@
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.example.daytracker.data.ImageStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +46,18 @@ import com.example.daytracker.util.isRunningCounter
 import com.example.daytracker.util.nextMilestone
 import com.example.daytracker.util.pretty
 
+/** Loads an event's photo off the main thread. Null while loading or when there is none. */
+@Composable
+fun rememberEventBitmap(name: String, maxSide: Int): ImageBitmap? {
+    val context = LocalContext.current
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, name) {
+        value = if (name.isBlank()) null else withContext(Dispatchers.IO) {
+            ImageStore.load(context, name, maxSide)?.asImageBitmap()
+        }
+    }
+    return bitmap
+}
+
 /** Large gradient card showing one event's count. Used on the home screen and as the editor preview. */
 @Composable
 fun HeroCard(
@@ -42,6 +67,7 @@ fun HeroCard(
     modifier: Modifier = Modifier
 ) {
     val onHero = Color.White
+    val photo = rememberEventBitmap(event.image, 200)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -49,7 +75,19 @@ fun HeroCard(
             .background(HeroBrush)
             .padding(20.dp)
     ) {
-        Column {
+        if (photo != null) {
+            Image(
+                bitmap = photo,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, onHero.copy(alpha = 0.6f), CircleShape)
+            )
+        }
+        Column(modifier = Modifier.padding(end = if (photo != null) 76.dp else 0.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,

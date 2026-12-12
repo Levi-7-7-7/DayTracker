@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.daytracker.cloud.CloudRepository
 import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.Event
+import com.example.daytracker.data.ImageStore
 import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.computeInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.abs
@@ -26,6 +29,14 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
     private val cloud = CloudRepository.get(app)
 
     private val filter = MutableStateFlow(Filter.ALL)
+
+    init {
+        // Clean up photo files that no live event uses (cancelled edits, deleted events)
+        viewModelScope.launch(Dispatchers.IO) {
+            val keep = dao.getAll().map { it.image }.filter { it.isNotEmpty() }.toSet()
+            ImageStore.prune(app, keep)
+        }
+    }
 
     // Re-checks the date every minute so counts roll over at midnight while the app is open.
     private val today = flow {
@@ -60,7 +71,16 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
                 updatedAt = System.currentTimeMillis(),
                 deleted = false
             )
-            if (event.id == 0L) dao.insert(stamped) else dao.update(stamped)
+            if (event.id == 0L) {
+                dao.insert(stamped)
+            } else {
+                // A replaced or removed photo: delete the old file
+                val old = dao.getBySyncId(stamped.syncId)?.image.orEmpty()
+                dao.update(stamped)
+                if (old.isNotEmpty() && old != stamped.image) {
+                    withContext(Dispatchers.IO) { ImageStore.delete(getApplication<Application>(), old) }
+                }
+            }
             cloud.requestSync()
         }
     }

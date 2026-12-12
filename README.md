@@ -26,9 +26,10 @@ something started (a habit, a decision, a goal).
 - Days-since breakdown ("1 yr 2 mo 5 d") for longer spans
 - Reminders (daily check around 9:00): day before, on the day, and every 100 days
   for past dates. Needs notification permission on Android 13+.
+- Optional photo on each event (stored on the phone only), profile picture and editable name
 - Delete with Undo
 - Dark and light themes that follow the system
-- Database upgraded to version 4 (existing events are kept)
+- Database upgraded to version 5 (existing events are kept)
 
 ## Structure
 - `data/`      Room entity, categories, DAO, database + migration

@@ -1,5 +1,11 @@
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.daytracker.cloud.CloudRepository
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -125,8 +131,14 @@ private fun Header(state: HomeState, onAccount: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val cloud = CloudRepository.get(LocalContext.current)
+            val account by cloud.user.collectAsStateWithLifecycle()
             IconButton(onClick = onAccount) {
-                Icon(Icons.Filled.Person, contentDescription = "Account and backup")
+                if (account == null) {
+                    Icon(Icons.Filled.Person, contentDescription = "Account and backup")
+                } else {
+                    AccountAvatar(cloud, 36.dp)
+                }
             }
         }
 
@@ -182,6 +194,7 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val photo = rememberEventBitmap(event.image, 160)
             Box(
                 modifier = Modifier
                     .size(52.dp)
@@ -189,7 +202,16 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = event.categoryType().emoji, fontSize = 24.sp)
+                if (photo != null) {
+                    Image(
+                        bitmap = photo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(text = event.categoryType().emoji, fontSize = 24.sp)
+                }
             }
 
             Column(modifier = Modifier.weight(1f)) {

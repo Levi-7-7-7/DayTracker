@@ -23,5 +23,7 @@ data class Event(
     /** Last time this event changed (epoch millis). The newest change wins when syncing. */
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
     /** Deleted events stay as hidden rows so the deletion can sync to other devices. */
-    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
+    /** File name of this event's photo in app storage ([ImageStore]). Stays on this phone: never synced. */
+    @ColumnInfo(defaultValue = "''") val image: String = ""
 )

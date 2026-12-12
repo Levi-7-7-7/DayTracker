@@ -30,7 +30,8 @@ fun planSync(local: List<Event>, remote: List<Event>): SyncPlan {
 
     val update = remote.mapNotNull { r ->
         val l = localBySync[r.syncId]
-        if (l != null && r.updatedAt > l.updatedAt) r.copy(id = l.id) else null
+        // The photo is local-only, so the cloud copy (which has none) must not wipe it
+        if (l != null && r.updatedAt > l.updatedAt) r.copy(id = l.id, image = l.image) else null
     }
 
     val push = localBySync.values.filter { l ->

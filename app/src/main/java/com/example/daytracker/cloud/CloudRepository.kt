@@ -1,6 +1,7 @@
 package com.example.daytracker.cloud
 
 import android.content.Context
+import android.util.Base64
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -9,6 +10,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.daytracker.R
 import com.example.daytracker.data.AppDatabase
+import com.example.daytracker.data.ImageStore
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -25,10 +27,12 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +56,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.io.IOException
 
 /** The signed-in person, reduced to what the UI needs. */
@@ -116,13 +121,35 @@ class CloudRepository private constructor(private val appContext: Context) {
     private val _sync = MutableStateFlow(SyncState(lastSyncMillis = prefs.getLong(KEY_LAST_SYNC, 0L)))
     val sync: StateFlow<SyncState> = _sync.asStateFlow()
 
+    private val _photo = MutableStateFlow<ByteArray?>(null)
+
+    /** The picture the person chose in this app (JPEG bytes), or null to use the Google one. */
+    val customPhoto: StateFlow<ByteArray?> = _photo.asStateFlow()
+
+    private val _hidden = MutableStateFlow(false)
+
+    /** True when the person removed their picture, so not even the Google one is shown. */
+    val photoHidden: StateFlow<Boolean> = _hidden.asStateFlow()
+
+    private val _name = MutableStateFlow<String?>(null)
+
+    /** The name the person chose in this app, or null to use the Google/account name. */
+    val customName: StateFlow<String?> = _name.asStateFlow()
+
     /** True when a Google Web client ID is available, which Google sign-in needs. */
     val googleConfigured: Boolean get() = webClientId() != null
 
     @OptIn(FlowPreview::class)
     private fun startBackgroundSync() {
         // Sync whenever someone signs in (also when the app starts with a saved session)
-        scope.launch { user.collect { if (it != null) syncNow() } }
+        scope.launch {
+            user.collect {
+                _photo.value = it?.let { u -> readLocalPhoto(u.uid) }
+                _name.value = it?.let { u -> prefs.getString(KEY_NAME + u.uid, null) }
+                _hidden.value = it?.let { u -> prefs.getBoolean(KEY_HIDDEN + u.uid, false) } ?: false
+                if (it != null) syncNow()
+            }
+        }
         // ...and shortly after local edits; a burst of edits becomes a single sync
         scope.launch {
             syncRequests.debounce(1_500).collect { if (user.value != null) syncNow() }
@@ -199,11 +226,13 @@ class CloudRepository private constructor(private val appContext: Context) {
             return "Couldn't back up your latest changes, so you're still signed in. " +
                 "Check your connection and try again."
         }
+        val uid = auth.currentUser?.uid
         return attempt {
             dao.deleteAll()
+            ImageStore.deleteAll(appContext)
             auth.signOut()
             clearGoogleCredentialState()
-            forgetSyncState()
+            forgetSyncState(uid)
         }
     }
 
@@ -224,9 +253,10 @@ class CloudRepository private constructor(private val appContext: Context) {
             chunk.forEach { batch.delete(it.reference) }
             batch.commit().awaitWithTimeout()
         }
+        profileDoc(current.uid).delete().awaitWithTimeout()
         current.delete().awaitWithTimeout()
         clearGoogleCredentialState()
-        forgetSyncState()
+        forgetSyncState(current.uid)
     }
 
     // ------------------------------------------------------------------- sync
@@ -251,7 +281,7 @@ class CloudRepository private constructor(private val appContext: Context) {
                 // Re-check right before writing: the person may have edited it meanwhile
                 val current = dao.getBySyncId(incoming.syncId)
                 if (current != null && incoming.updatedAt > current.updatedAt) {
-                    dao.update(incoming.copy(id = current.id))
+                    dao.update(incoming.copy(id = current.id, image = current.image))
                 }
             }
             plan.purgeLocal.forEach { dao.delete(it) }
@@ -261,6 +291,8 @@ class CloudRepository private constructor(private val appContext: Context) {
                 chunk.forEach { batch.set(col.document(it.syncId), it.toCloudMap()) }
                 batch.commit().awaitWithTimeout()
             }
+
+            pullProfile(uid)
 
             val now = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST_SYNC, now).apply()
@@ -274,12 +306,106 @@ class CloudRepository private constructor(private val appContext: Context) {
         }
     }
 
+    // ---------------------------------------------------------------- profile photo
+
+    /** Saves a small JPEG as the person's picture, in the cloud first, then on this phone. */
+    suspend fun setProfilePhoto(jpeg: ByteArray): String? = attempt {
+        val uid = auth.currentUser?.uid ?: return@attempt
+        profileDoc(uid).set(
+            mapOf(
+                "photo" to Base64.encodeToString(jpeg, Base64.NO_WRAP),
+                "photoHidden" to FieldValue.delete()
+            ),
+            SetOptions.merge()
+        ).awaitWithTimeout()
+        photoFile(uid).writeBytes(jpeg)
+        _photo.value = jpeg
+        saveLocalHidden(uid, false)
+    }
+
+    /** Removes the chosen picture; the Google one (or the initial) is shown again. */
+    suspend fun removeProfilePhoto(): String? = attempt {
+        val uid = auth.currentUser?.uid ?: return@attempt
+        profileDoc(uid).set(
+            mapOf("photo" to FieldValue.delete(), "photoHidden" to true),
+            SetOptions.merge()
+        ).awaitWithTimeout()
+        photoFile(uid).delete()
+        _photo.value = null
+        saveLocalHidden(uid, true)
+    }
+
+    private fun saveLocalHidden(uid: String, hidden: Boolean) {
+        prefs.edit().apply {
+            if (hidden) putBoolean(KEY_HIDDEN + uid, true) else remove(KEY_HIDDEN + uid)
+        }.apply()
+        _hidden.value = hidden
+    }
+
+    /** Saves the display name the person typed. An empty name goes back to the account's own name. */
+    suspend fun setDisplayName(name: String): String? = attempt {
+        val uid = auth.currentUser?.uid ?: return@attempt
+        val clean = name.trim().take(MAX_NAME)
+        profileDoc(uid).set(
+            mapOf("name" to if (clean.isEmpty()) FieldValue.delete() else clean),
+            SetOptions.merge()
+        ).awaitWithTimeout()
+        saveLocalName(uid, clean)
+    }
+
+    private fun saveLocalName(uid: String, clean: String) {
+        prefs.edit().apply {
+            if (clean.isEmpty()) remove(KEY_NAME + uid) else putString(KEY_NAME + uid, clean)
+        }.apply()
+        _name.value = clean.ifEmpty { null }
+    }
+
+    /** The cloud is the source of truth: picks up a picture or name changed on another device. */
+    private suspend fun pullProfile(uid: String) {
+        try {
+            val doc = profileDoc(uid).get(Source.SERVER).awaitWithTimeout()
+            saveLocalName(uid, doc.getString("name").orEmpty())
+            saveLocalHidden(uid, doc.getBoolean("photoHidden") == true)
+            val encoded = doc.getString("photo")
+            if (encoded.isNullOrEmpty()) {
+                photoFile(uid).delete()
+                _photo.value = null
+            } else {
+                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+                photoFile(uid).writeBytes(bytes)
+                _photo.value = bytes
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The picture is cosmetic: never fail the habit sync because of it
+        }
+    }
+
+    private fun profileDoc(uid: String) = db.collection("users").document(uid)
+
+    private fun photoFile(uid: String) = File(appContext.filesDir, "profile_$uid.jpg")
+
+    private fun readLocalPhoto(uid: String): ByteArray? =
+        try {
+            photoFile(uid).takeIf { it.exists() }?.readBytes()
+        } catch (_: Exception) {
+            null
+        }
+
     // ---------------------------------------------------------------- helpers
 
     private fun events(uid: String): CollectionReference =
         db.collection("users").document(uid).collection("events")
 
-    private fun forgetSyncState() {
+    private fun forgetSyncState(uid: String?) {
+        uid?.let {
+            photoFile(it).delete()
+            prefs.edit().remove(KEY_NAME + it).remove(KEY_HIDDEN + it).apply()
+        }
+        _photo.value = null
+        _name.value = null
+        _hidden.value = false
         prefs.edit().remove(KEY_LAST_SYNC).apply()
         _sync.value = SyncState()
     }
@@ -359,6 +485,9 @@ class CloudRepository private constructor(private val appContext: Context) {
         private const val NOT_AVAILABLE =
             "Cloud backup isn't set up in this build. Add google-services.json (see CLOUD_SETUP.md)."
         private const val KEY_LAST_SYNC = "last_sync"
+        private const val KEY_NAME = "name_"
+        private const val KEY_HIDDEN = "photo_hidden_"
+        private const val MAX_NAME = 40
         private const val BATCH_SIZE = 400          // Firestore allows 500 writes per batch
         private const val TIMEOUT_MS = 20_000L
         private const val RECENT_LOGIN_MS = 4 * 60_000L

@@ -1,7 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each person can read and write only their own habits
+    // Each person can read and write only their own data
+    match /users/{uid} {
+      // profile: a short display name and a small base64 JPEG picture
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['photo', 'name', 'photoHidden'])
+        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 300000)
+        && (!('name' in request.resource.data) || request.resource.data.name.size() <= 60);
+    }
     match /users/{uid}/events/{eventId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }

@@ -1,5 +1,20 @@
 package com.example.daytracker.ui
 
+import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.sp
+import com.example.daytracker.data.ImageStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -95,11 +110,31 @@ fun EditorScreen(
     var note by rememberSaveable(key) { mutableStateOf(initial?.note ?: "") }
     var repeats by rememberSaveable(key) { mutableStateOf(initial?.repeatsYearly ?: true) }
     var remind by rememberSaveable(key) { mutableStateOf(initial?.reminderEnabled ?: false) }
+    var image by rememberSaveable(key) { mutableStateOf(initial?.image ?: "") }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    /** A photo picked in this editor but not saved yet is only a temporary file: remove it. */
+    fun discardIfUnsaved(name: String) {
+        if (name.isNotEmpty() && name != initial?.image) ImageStore.delete(context, name)
+    }
+    val pickImage = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val saved = withContext(Dispatchers.IO) { ImageStore.save(context, uri) }
+            if (saved == null) {
+                Toast.makeText(context, "Couldn't read that image", Toast.LENGTH_SHORT).show()
+            } else {
+                discardIfUnsaved(image)
+                image = saved
+            }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -117,7 +152,8 @@ fun EditorScreen(
         repeatsYearly = repeatsEffective,
         category = category,
         bestStreakDays = initial?.bestStreakDays ?: 0,
-        resetCount = initial?.resetCount ?: 0
+        resetCount = initial?.resetCount ?: 0,
+        image = image
     )
 
     val dateHint = when {
@@ -170,7 +206,8 @@ fun EditorScreen(
                                 // keep the counter history and the cloud identity when editing
                                 bestStreakDays = initial?.bestStreakDays ?: 0,
                                 resetCount = initial?.resetCount ?: 0,
-                                syncId = initial?.syncId ?: ""
+                                syncId = initial?.syncId ?: "",
+                                image = image
                             )
                         )
                     },
@@ -264,6 +301,45 @@ fun EditorScreen(
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("Photo (optional)", style = MaterialTheme.typography.titleSmall)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val thumb = rememberEventBitmap(image, 200)
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = "Event photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(text = categoryType.emoji, fontSize = 28.sp)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                ) { Text(if (image.isEmpty()) "Add photo" else "Change photo") }
+                if (image.isNotEmpty()) {
+                    TextButton(onClick = { discardIfUnsaved(image); image = "" }) { Text("Remove") }
+                }
+            }
+            Text(
+                "Photos stay on this phone and are not backed up to the cloud.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (!isCounter) {

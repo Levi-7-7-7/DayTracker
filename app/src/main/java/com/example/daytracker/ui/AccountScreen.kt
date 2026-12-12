@@ -1,6 +1,13 @@
 package com.example.daytracker.ui
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -52,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.daytracker.cloud.CloudRepository
@@ -65,6 +73,9 @@ import java.util.Date
 fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
     val user by cloud.user.collectAsStateWithLifecycle()
     val sync by cloud.sync.collectAsStateWithLifecycle()
+    val customPhoto by cloud.customPhoto.collectAsStateWithLifecycle()
+    val customName by cloud.customName.collectAsStateWithLifecycle()
+    val photoHidden by cloud.photoHidden.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -74,6 +85,8 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
+    var nameDraft by remember { mutableStateOf("") }
 
     /** Runs a cloud action, shows its error (or [success]) and blocks double taps. */
     fun run(success: String? = null, block: suspend () -> String?) {
@@ -84,6 +97,16 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
             val error = block()
             message = error ?: success
             busy = false
+        }
+    }
+
+    val pickPhoto = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) run {
+            val jpeg = withContext(Dispatchers.IO) { prepareProfilePhoto(context, uri) }
+            if (jpeg == null) "Couldn't read that image. Try another one."
+            else cloud.setProfilePhoto(jpeg)
         }
     }
 
@@ -192,8 +215,35 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 }
 
                 else -> {
-                    ProfilePicture(current.photoUrl, current.name ?: current.email)
-                    Text(current.name ?: "Signed in", style = MaterialTheme.typography.titleLarge)
+                    val shownName = customName ?: current.name
+                    val googlePhoto = if (photoHidden) null else current.photoUrl
+                    ProfilePicture(customPhoto, googlePhoto, shownName ?: current.email)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                pickPhoto.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !busy
+                        ) { Text("Change photo") }
+                        if (customPhoto != null || googlePhoto != null) {
+                            TextButton(onClick = { run { cloud.removeProfilePhoto() } }, enabled = !busy) {
+                                Text("Remove photo")
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            shownName ?: "Signed in",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        TextButton(
+                            onClick = { nameDraft = shownName.orEmpty(); editingName = true },
+                            enabled = !busy
+                        ) { Text("Edit name") }
+                    }
                     current.email?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -249,6 +299,28 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
         }
     }
 
+    if (editingName) {
+        AlertDialog(
+            onDismissRequest = { editingName = false },
+            title = { Text("Your name") },
+            text = {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it.take(40) },
+                    label = { Text("Name") },
+                    supportingText = { Text("Leave empty to use your account's name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { editingName = false; run { cloud.setDisplayName(nameDraft) } }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = { TextButton(onClick = { editingName = false }) { Text("Cancel") } }
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -269,14 +341,43 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
     }
 }
 
-/** Round profile picture loaded from the Google account's photo URL; falls back to the initial. */
+/** Square-crops the picked image to 256 px and compresses it to a small JPEG (about 20 KB). */
+private fun prepareProfilePhoto(context: Context, uri: Uri): ByteArray? = try {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) sample *= 2
+    val decoded = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+    decoded?.let { bmp ->
+        val side = minOf(bmp.width, bmp.height)
+        val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val small = Bitmap.createScaledBitmap(square, 256, 256, true)
+        ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
+} catch (e: Exception) {
+    null
+}
+
+/** Round profile picture: the one chosen in the app, else the Google one, else the initial. */
 @Composable
-private fun ProfilePicture(url: String?, label: String?) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, url) {
-        value = if (url.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+internal fun ProfilePicture(
+    custom: ByteArray?,
+    url: String?,
+    label: String?,
+    size: Dp = 72.dp
+) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, custom, url) {
+        value = withContext(Dispatchers.IO) {
             try {
-                val safe = url.replace("http://", "https://")
-                URL(safe).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                when {
+                    custom != null -> BitmapFactory.decodeByteArray(custom, 0, custom.size)
+                    !url.isNullOrBlank() ->
+                        URL(url.replace("http://", "https://")).openStream().use { BitmapFactory.decodeStream(it) }
+                    else -> null
+                }?.asImageBitmap()
             } catch (e: Exception) {
                 null
             }
@@ -284,7 +385,7 @@ private fun ProfilePicture(url: String?, label: String?) {
     }
     Box(
         modifier = Modifier
-            .size(72.dp)
+            .size(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center
@@ -300,9 +401,21 @@ private fun ProfilePicture(url: String?, label: String?) {
         } else {
             Text(
                 (label?.firstOrNull()?.uppercase() ?: "?"),
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (size < 48.dp) MaterialTheme.typography.titleMedium
+                else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }
+}
+
+/** Small round avatar of the signed-in person (own photo, else Google photo, else initial). */
+@Composable
+fun AccountAvatar(cloud: CloudRepository, size: Dp) {
+    val user by cloud.user.collectAsStateWithLifecycle()
+    val photo by cloud.customPhoto.collectAsStateWithLifecycle()
+    val name by cloud.customName.collectAsStateWithLifecycle()
+    val hidden by cloud.photoHidden.collectAsStateWithLifecycle()
+    val u = user ?: return
+    ProfilePicture(photo, if (hidden) null else u.photoUrl, name ?: u.name ?: u.email, size)
 }
