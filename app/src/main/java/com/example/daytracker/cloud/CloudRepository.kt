@@ -55,7 +55,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.IOException
 
 /** The signed-in person, reduced to what the UI needs. */
-data class AccountUser(val uid: String, val email: String?, val name: String?)
+data class AccountUser(val uid: String, val email: String?, val name: String?, val photoUrl: String?)
 
 data class SyncState(
     val syncing: Boolean = false,
@@ -324,7 +324,7 @@ class CloudRepository private constructor(private val appContext: Context) {
         return if (generated != 0) appContext.getString(generated).ifBlank { null } else null
     }
 
-    private fun FirebaseUser.toAccountUser() = AccountUser(uid, email, displayName)
+    private fun FirebaseUser.toAccountUser() = AccountUser(uid, email, displayName, photoUrl?.toString())
 
     private fun friendly(e: Exception): String = when (e) {
         is FirebaseAuthWeakPasswordException ->

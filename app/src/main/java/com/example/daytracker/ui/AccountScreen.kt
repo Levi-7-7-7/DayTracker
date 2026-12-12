@@ -1,10 +1,25 @@
 package com.example.daytracker.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -177,6 +192,7 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 }
 
                 else -> {
+                    ProfilePicture(current.photoUrl, current.name ?: current.email)
                     Text(current.name ?: "Signed in", style = MaterialTheme.typography.titleLarge)
                     current.email?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium,
@@ -250,5 +266,43 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
         )
+    }
+}
+
+/** Round profile picture loaded from the Google account's photo URL; falls back to the initial. */
+@Composable
+private fun ProfilePicture(url: String?, label: String?) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, url) {
+        value = if (url.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            try {
+                val safe = url.replace("http://", "https://")
+                URL(safe).openStream().use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        val img = bitmap
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = "Profile picture",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                (label?.firstOrNull()?.uppercase() ?: "?"),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
     }
 }
