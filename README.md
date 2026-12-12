@@ -27,8 +27,3 @@ something started (a habit, a decision, a goal).
 - `reminder/`  notification channel, daily WorkManager job
 - `util/`      date calculations (`computeInfo`) and text helpers
 
-## Before release
-- Change `applicationId` / `namespace` in `app/build.gradle.kts` (currently `com.example.daytracker`).
-- `versionCode` is 2 and `versionName` is 1.1. Increase `versionCode` for every upload.
-- Build a signed bundle: Build > Generate Signed Bundle / APK (keep your keystore safe).
-- Play Store icon: use the 512px PNG you were given.
