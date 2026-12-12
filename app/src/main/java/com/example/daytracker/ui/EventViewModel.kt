@@ -3,6 +3,7 @@ package com.example.daytracker.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.daytracker.cloud.CloudRepository
 import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.Event
 import com.example.daytracker.util.bestStreak
@@ -17,10 +18,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.math.abs
 
 class EventViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = AppDatabase.get(app).eventDao()
+    private val cloud = CloudRepository.get(app)
 
     private val filter = MutableStateFlow(Filter.ALL)
 
@@ -49,14 +52,25 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         filter.value = value
     }
 
+    /** New events get a sync id; every change is stamped so the newest edit wins when syncing. */
     fun save(event: Event) {
         viewModelScope.launch {
-            if (event.id == 0L) dao.insert(event) else dao.update(event)
+            val stamped = event.copy(
+                syncId = event.syncId.ifBlank { UUID.randomUUID().toString() },
+                updatedAt = System.currentTimeMillis(),
+                deleted = false
+            )
+            if (event.id == 0L) dao.insert(stamped) else dao.update(stamped)
+            cloud.requestSync()
         }
     }
 
+    /** Hides the event instead of erasing it, so the deletion can reach other devices. */
     fun delete(event: Event) {
-        viewModelScope.launch { dao.delete(event) }
+        viewModelScope.launch {
+            dao.update(event.copy(deleted = true, updatedAt = System.currentTimeMillis()))
+            cloud.requestSync()
+        }
     }
 
     /**
@@ -68,13 +82,20 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         val restarted = event.copy(
             date = today,
             bestStreakDays = event.bestStreak(event.computeInfo(today)),
-            resetCount = event.resetCount + 1
+            resetCount = event.resetCount + 1,
+            updatedAt = System.currentTimeMillis()
         )
-        viewModelScope.launch { dao.update(restarted) }
+        viewModelScope.launch {
+            dao.update(restarted)
+            cloud.requestSync()
+        }
     }
 
-    /** Used by "Undo" after a delete or reset; keeps the original id. */
+    /** Used by "Undo" after a delete or reset; puts the original back as the newest change. */
     fun restore(event: Event) {
-        viewModelScope.launch { dao.insert(event) }
+        viewModelScope.launch {
+            dao.insert(event.copy(deleted = false, updatedAt = System.currentTimeMillis()))
+            cloud.requestSync()
+        }
     }
 }

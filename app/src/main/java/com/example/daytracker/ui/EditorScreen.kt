@@ -167,9 +167,10 @@ fun EditorScreen(
                                 note = note.trim(),
                                 category = category,
                                 reminderEnabled = remind,
-                                // keep the counter history when editing
+                                // keep the counter history and the cloud identity when editing
                                 bestStreakDays = initial?.bestStreakDays ?: 0,
-                                resetCount = initial?.resetCount ?: 0
+                                resetCount = initial?.resetCount ?: 0,
+                                syncId = initial?.syncId ?: ""
                             )
                         )
                     },

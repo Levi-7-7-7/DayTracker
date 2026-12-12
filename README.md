@@ -1,4 +1,4 @@
-# Day Tracker (v1.2)
+# Day Tracker (v1.3)
 
 Track dates: count down to birthdays and anniversaries, and count the days since
 something started (a habit, a decision, a goal).
@@ -10,6 +10,9 @@ something started (a habit, a decision, a goal).
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
+- **Login and cloud backup (new in 1.3):** sign in with email + password or Google (person icon
+  on the home screen) to back up your events and share them across devices. Works offline; the
+  newest change wins. Needs a one-time Firebase setup: see `CLOUD_SETUP.md`.
 - **Habit counters (new in 1.2):** pick the *New habit* or *Quit* type to count the days
   since you started a habit or quit an old one ("14 days free", "30 days strong").
   Open a counter to see your current streak, best streak, number of restarts and
@@ -25,11 +28,12 @@ something started (a habit, a decision, a goal).
   for past dates. Needs notification permission on Android 13+.
 - Delete with Undo
 - Dark and light themes that follow the system
-- Database upgraded to version 3 (existing events are kept)
+- Database upgraded to version 4 (existing events are kept)
 
 ## Structure
 - `data/`      Room entity, categories, DAO, database + migration
 - `ui/`        screens (`HomeScreen`, `EditorScreen`), view model, shared components, theme
+- `cloud/`     Firebase login + Firestore sync (`CloudRepository`), pure merge rules (`SyncPlanner`)
 - `reminder/`  notification channel, daily WorkManager job
 - `util/`      date calculations (`computeInfo`) and text helpers
 

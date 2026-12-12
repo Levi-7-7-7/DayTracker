@@ -17,5 +17,11 @@ data class Event(
     /** Longest earlier run (in days) that ended with a reset. Habit counters only. */
     @ColumnInfo(defaultValue = "0") val bestStreakDays: Long = 0,
     /** How many times the counter was started over. Habit counters only. */
-    @ColumnInfo(defaultValue = "0") val resetCount: Int = 0
+    @ColumnInfo(defaultValue = "0") val resetCount: Int = 0,
+    /** Stable id shared between devices and the cloud backup (the local [id] is per device). */
+    @ColumnInfo(defaultValue = "''") val syncId: String = "",
+    /** Last time this event changed (epoch millis). The newest change wins when syncing. */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    /** Deleted events stay as hidden rows so the deletion can sync to other devices. */
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false
 )

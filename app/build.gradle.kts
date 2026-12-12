@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.daytracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     buildTypes {
@@ -40,6 +40,12 @@ android {
     }
 }
 
+// Cloud backup is switched on only when the Firebase config file is present, so the app
+// still builds and runs as a purely local app without it (see CLOUD_SETUP.md).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.2")
@@ -61,4 +67,13 @@ dependencies {
 
     // Daily reminder checks
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // Cloud backup and login (see CLOUD_SETUP.md)
+    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
 }
