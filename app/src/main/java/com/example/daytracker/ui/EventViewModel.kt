@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.Event
+import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.computeInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,11 +36,11 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         // Upcoming first (soonest on top), then past events (most recent start on top)
         val all = events
             .map { EventUi(it, it.computeInfo(now)) }
-            .sortedWith(compareBy<EventUi>({ !it.info.isUpcoming }, { abs(it.info.days) }))
+            .sortedWith(compareBy<EventUi>({ !it.isUpcoming }, { abs(it.info.days) }))
         val visible = when (selected) {
             Filter.ALL -> all
-            Filter.UPCOMING -> all.filter { it.info.isUpcoming }
-            Filter.SINCE -> all.filter { !it.info.isUpcoming }
+            Filter.UPCOMING -> all.filter { it.isUpcoming }
+            Filter.SINCE -> all.filter { !it.isUpcoming }
         }
         HomeState(all = all, visible = visible, filter = selected, loaded = true)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
@@ -58,7 +59,21 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.delete(event) }
     }
 
-    /** Used by "Undo" after a delete; keeps the original id. */
+    /**
+     * Starts a habit counter over from today. The run that just ended is kept as the
+     * best streak if it was the longest, and the reset is counted.
+     */
+    fun reset(event: Event) {
+        val today = LocalDate.now()
+        val restarted = event.copy(
+            date = today,
+            bestStreakDays = event.bestStreak(event.computeInfo(today)),
+            resetCount = event.resetCount + 1
+        )
+        viewModelScope.launch { dao.update(restarted) }
+    }
+
+    /** Used by "Undo" after a delete or reset; keeps the original id. */
     fun restore(event: Event) {
         viewModelScope.launch { dao.insert(event) }
     }

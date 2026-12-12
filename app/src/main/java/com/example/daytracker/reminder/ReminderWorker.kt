@@ -9,6 +9,8 @@ import com.example.daytracker.data.Event
 import com.example.daytracker.data.categoryType
 import com.example.daytracker.util.EventInfo
 import com.example.daytracker.util.computeInfo
+import com.example.daytracker.util.daysText
+import com.example.daytracker.util.isMilestone
 import java.time.LocalDate
 
 /** Runs about once a day and posts a notification for events that need one. */
@@ -40,9 +42,20 @@ class ReminderWorker(
                     } else {
                         "${info.years} year${if (info.years == 1) "" else "s"} today! 🎉"
                     }
+                event.categoryType().isCounter -> "Day one starts today. You've got this! 💪"
                 else -> "It's today! 🎉"
             }
             days == 1L -> "Happening tomorrow."
+            days < 0L && !event.repeatsYearly && event.categoryType().isCounter -> {
+                // Habit counters: celebrate milestones (1, 3, 7, 14, 30, 90 days ... then every year)
+                val elapsed = -days
+                if (isMilestone(elapsed)) {
+                    val suffix = if (event.categoryType() == Category.QUIT) "free" else "strong"
+                    "${elapsed.daysText()} $suffix! 🎉"
+                } else {
+                    null
+                }
+            }
             days < 0L && !event.repeatsYearly -> {
                 val elapsed = -days
                 when {

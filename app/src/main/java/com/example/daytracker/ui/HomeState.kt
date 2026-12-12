@@ -2,9 +2,13 @@ package com.example.daytracker.ui
 
 import com.example.daytracker.data.Event
 import com.example.daytracker.util.EventInfo
+import com.example.daytracker.util.isRunningCounter
 
 /** An event together with its computed countdown / days-since info. */
-data class EventUi(val event: Event, val info: EventInfo)
+data class EventUi(val event: Event, val info: EventInfo) {
+    /** A habit counter that has started (even today) belongs under "Since", not "Upcoming". */
+    val isUpcoming: Boolean get() = info.isUpcoming && !event.isRunningCounter(info)
+}
 
 enum class Filter(val label: String) {
     ALL("All"),

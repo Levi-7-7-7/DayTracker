@@ -1,10 +1,15 @@
 package com.example.daytracker.data
 
-enum class Category(val emoji: String, val label: String) {
+/**
+ * [isCounter] types are habit counters: they count the days since you started
+ * something (NEW habit) or stopped something (QUIT), and can be reset after a slip.
+ */
+enum class Category(val emoji: String, val label: String, val isCounter: Boolean = false) {
     BIRTHDAY("🎂", "Birthday"),
     ANNIVERSARY("💍", "Anniversary"),
     GOAL("🎯", "Goal"),
-    HABIT("🌱", "Habit"),
+    HABIT("🌱", "New habit", isCounter = true),
+    QUIT("🚫", "Quit", isCounter = true),
     TRIP("✈️", "Trip"),
     OTHER("⭐", "Other");
 

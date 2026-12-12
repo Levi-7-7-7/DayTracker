@@ -13,5 +13,9 @@ data class Event(
     val repeatsYearly: Boolean = false,
     @ColumnInfo(defaultValue = "''") val note: String = "",
     @ColumnInfo(defaultValue = "'OTHER'") val category: String = Category.OTHER.name,
-    @ColumnInfo(defaultValue = "0") val reminderEnabled: Boolean = false
+    @ColumnInfo(defaultValue = "0") val reminderEnabled: Boolean = false,
+    /** Longest earlier run (in days) that ended with a reset. Habit counters only. */
+    @ColumnInfo(defaultValue = "0") val bestStreakDays: Long = 0,
+    /** How many times the counter was started over. Habit counters only. */
+    @ColumnInfo(defaultValue = "0") val resetCount: Int = 0
 )

@@ -49,6 +49,20 @@ fun DayTrackerRoot(viewModel: EventViewModel = viewModel()) {
                         viewModel.save(event)
                         editorOpen = false
                     },
+                    onReset = { event ->
+                        editorOpen = false
+                        scope.launch {
+                            viewModel.reset(event)
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Counter restarted from today",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.restore(event)
+                            }
+                        }
+                    },
                     onDelete = { event ->
                         editorOpen = false
                         scope.launch {

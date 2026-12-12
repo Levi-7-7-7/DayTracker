@@ -77,3 +77,52 @@ fun Event.yearsText(info: EventInfo): String? {
 private val PRETTY: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 fun LocalDate.pretty(): String = format(PRETTY)
+
+// ---------------------------------------------------------------------------
+// Habit counters (New habit / Quit)
+// ---------------------------------------------------------------------------
+
+private val MILESTONES = listOf(1L, 3L, 7L, 14L, 21L, 30L, 60L, 90L, 120L, 180L, 270L, 365L)
+
+/** "1 day" / "12 days". */
+fun Long.daysText(): String = if (this == 1L) "1 day" else "$this days"
+
+/** A habit/quit counter whose start date is today or earlier, so it is actively counting up. */
+fun Event.isRunningCounter(info: EventInfo): Boolean =
+    categoryType().isCounter && !repeatsYearly && info.days <= 0
+
+/** Days since the counter started (0 on the first day). */
+fun Event.elapsedDays(info: EventInfo): Long = (-info.days).coerceAtLeast(0)
+
+/** Longest run so far: the best earlier run or the current one, whichever is longer. */
+fun Event.bestStreak(info: EventInfo): Long = maxOf(bestStreakDays, elapsedDays(info))
+
+/** Number shown on cards: the plain day count for running counters, otherwise the usual value. */
+fun Event.displayNumber(info: EventInfo): String =
+    if (isRunningCounter(info)) elapsedDays(info).toString() else info.bigNumber()
+
+/** "days free" for quits, "days strong" for new habits, otherwise the usual label. */
+fun Event.displayUnit(info: EventInfo): String {
+    if (!isRunningCounter(info)) return info.unitLabel()
+    val word = if (elapsedDays(info) == 1L) "day" else "days"
+    return if (categoryType() == Category.QUIT) "$word free" else "$word strong"
+}
+
+/** Next goal to aim for: 1, 3, 7, 14, 21, 30, 60, 90, 120, 180, 270, 365, then every year. */
+fun nextMilestone(elapsed: Long): Long =
+    MILESTONES.firstOrNull { it > elapsed } ?: ((elapsed / 365) + 1) * 365
+
+private fun previousMilestone(elapsed: Long): Long = when {
+    elapsed >= 365 -> (elapsed / 365) * 365
+    else -> MILESTONES.lastOrNull { it <= elapsed } ?: 0L
+}
+
+/** 0..1 progress between the last milestone you passed and the next one. */
+fun milestoneProgress(elapsed: Long): Float {
+    val from = previousMilestone(elapsed)
+    val to = nextMilestone(elapsed)
+    return ((elapsed - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+}
+
+fun isMilestone(elapsed: Long): Boolean =
+    elapsed > 0 && (elapsed in MILESTONES || elapsed % 365 == 0L)

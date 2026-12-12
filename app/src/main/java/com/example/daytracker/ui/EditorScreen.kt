@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,12 +24,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -55,7 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.daytracker.data.Category
 import com.example.daytracker.data.Event
+import com.example.daytracker.util.EventInfo
+import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.computeInfo
+import com.example.daytracker.util.daysText
+import com.example.daytracker.util.elapsedDays
+import com.example.daytracker.util.isRunningCounter
+import com.example.daytracker.util.milestoneProgress
+import com.example.daytracker.util.nextMilestone
 import com.example.daytracker.util.pretty
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -69,7 +82,8 @@ fun EditorScreen(
     initial: Event?,
     onClose: () -> Unit,
     onSave: (Event) -> Unit,
-    onDelete: (Event) -> Unit
+    onDelete: (Event) -> Unit,
+    onReset: (Event) -> Unit
 ) {
     val key = initial?.id ?: 0L
 
@@ -83,6 +97,7 @@ fun EditorScreen(
     var remind by rememberSaveable(key) { mutableStateOf(initial?.reminderEnabled ?: false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -91,15 +106,24 @@ fun EditorScreen(
 
     val date = LocalDate.ofEpochDay(epochDay)
     val today = LocalDate.now()
+    val categoryType = Category.from(category)
+    val isCounter = categoryType.isCounter
+    // Habit counters never repeat yearly
+    val repeatsEffective = repeats && !isCounter
     val draft = Event(
         id = key,
         title = title.trim().ifBlank { "Untitled" },
         date = date,
-        repeatsYearly = repeats,
-        category = category
+        repeatsYearly = repeatsEffective,
+        category = category,
+        bestStreakDays = initial?.bestStreakDays ?: 0,
+        resetCount = initial?.resetCount ?: 0
     )
 
     val dateHint = when {
+        isCounter && date.isAfter(today) -> "Future start date: counts down until you begin."
+        isCounter && categoryType == Category.QUIT -> "The day you quit. Counts the days since."
+        isCounter -> "The day you started. Counts the days since."
         repeats -> "Counts down to the next ${date.dayOfMonth} " +
             "${date.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}, every year."
         date.isAfter(today) -> "Future date: shows a countdown."
@@ -139,10 +163,13 @@ fun EditorScreen(
                                 id = key,
                                 title = title.trim(),
                                 date = date,
-                                repeatsYearly = repeats,
+                                repeatsYearly = repeatsEffective,
                                 note = note.trim(),
                                 category = category,
-                                reminderEnabled = remind
+                                reminderEnabled = remind,
+                                // keep the counter history when editing
+                                bestStreakDays = initial?.bestStreakDays ?: 0,
+                                resetCount = initial?.resetCount ?: 0
                             )
                         )
                     },
@@ -178,8 +205,10 @@ fun EditorScreen(
                         selected = category == c.name,
                         onClick = {
                             category = c.name
-                            // Sensible default for new events: birthdays/anniversaries repeat
-                            if (initial == null) {
+                            if (c.isCounter) {
+                                repeats = false
+                            } else if (initial == null) {
+                                // Sensible default for new events: birthdays/anniversaries repeat
                                 repeats = c == Category.BIRTHDAY || c == Category.ANNIVERSARY
                             }
                         },
@@ -192,7 +221,15 @@ fun EditorScreen(
                 value = title,
                 onValueChange = { title = it.take(60) },
                 label = { Text("Title") },
-                placeholder = { Text("e.g. Mom's birthday, Quit sugar") },
+                placeholder = {
+                    Text(
+                        when (categoryType) {
+                            Category.QUIT -> "e.g. Quit sugar, Quit smoking"
+                            Category.HABIT -> "e.g. Morning walk, Read daily"
+                            else -> "e.g. Mom's birthday, Quit sugar"
+                        }
+                    )
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
@@ -228,15 +265,21 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            SettingRow(
-                title = "Repeat every year",
-                subtitle = "Great for birthdays and anniversaries",
-                checked = repeats,
-                onCheckedChange = { repeats = it }
-            )
+            if (!isCounter) {
+                SettingRow(
+                    title = "Repeat every year",
+                    subtitle = "Great for birthdays and anniversaries",
+                    checked = repeats,
+                    onCheckedChange = { repeats = it }
+                )
+            }
             SettingRow(
                 title = "Remind me",
-                subtitle = "Day before, on the day, and every 100 days for past dates",
+                subtitle = if (isCounter) {
+                    "Celebrate milestones: 1, 3, 7, 14, 30, 90 days and more"
+                } else {
+                    "Day before, on the day, and every 100 days for past dates"
+                },
                 checked = remind,
                 onCheckedChange = { on ->
                     remind = on
@@ -251,6 +294,18 @@ fun EditorScreen(
                     }
                 }
             )
+
+            // Streak stats and "Start over", for saved counters that are already running
+            if (initial != null) {
+                val savedInfo = initial.computeInfo()
+                if (initial.isRunningCounter(savedInfo)) {
+                    CounterStats(
+                        event = initial,
+                        info = savedInfo,
+                        onStartOver = { showResetDialog = true }
+                    )
+                }
+            }
         }
     }
 
@@ -272,6 +327,29 @@ fun EditorScreen(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+
+    if (showResetDialog && initial != null) {
+        val streak = initial.elapsedDays(initial.computeInfo())
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("Start over?") },
+            text = {
+                Text(
+                    "Your ${streak.daysText()} on \"${initial.title}\" will be kept in your " +
+                        "best streak, and the counter restarts from today. You can undo right after."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetDialog = false
+                    onReset(initial)
+                }) { Text("Start over") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDeleteDialog && initial != null) {
@@ -313,5 +391,81 @@ private fun SettingRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** Current / best streak, reset count, progress to the next milestone and a "Start over" button. */
+@Composable
+private fun CounterStats(
+    event: Event,
+    info: EventInfo,
+    onStartOver: () -> Unit
+) {
+    val elapsed = event.elapsedDays(info)
+    val best = event.bestStreak(info)
+    val next = nextMilestone(elapsed)
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Your streak",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                StatItem("Current", elapsed.daysText(), Modifier.weight(1f))
+                StatItem("Best", best.daysText(), Modifier.weight(1f))
+                StatItem("Restarts", event.resetCount.toString(), Modifier.weight(1f))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LinearProgressIndicator(
+                    progress = { milestoneProgress(elapsed) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                )
+                Text(
+                    text = "Next milestone: ${next.daysText()} · ${(next - elapsed).daysText()} to go",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            OutlinedButton(
+                onClick = onStartOver,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Start over from today")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

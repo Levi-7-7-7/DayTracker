@@ -41,10 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.daytracker.data.categoryType
-import com.example.daytracker.util.bigNumber
+import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.breakdown
+import com.example.daytracker.util.displayNumber
+import com.example.daytracker.util.displayUnit
+import com.example.daytracker.util.elapsedDays
+import com.example.daytracker.util.isRunningCounter
 import com.example.daytracker.util.pretty
-import com.example.daytracker.util.unitLabel
 import com.example.daytracker.util.yearsText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,8 +119,8 @@ private fun Header(state: HomeState) {
             )
         }
 
-        val next = state.all.firstOrNull { it.info.isUpcoming }
-        val longest = state.all.filter { !it.info.isUpcoming }.maxByOrNull { -it.info.days }
+        val next = state.all.firstOrNull { it.isUpcoming }
+        val longest = state.all.filter { !it.isUpcoming }.maxByOrNull { -it.info.days }
         when {
             next != null -> HeroCard("NEXT UP", next.event, next.info)
             longest != null -> HeroCard("LONGEST RUNNING", longest.event, longest.info)
@@ -133,8 +136,8 @@ private fun FilterRow(state: HomeState, onFilter: (Filter) -> Unit) {
         Filter.entries.forEach { filter ->
             val count = when (filter) {
                 Filter.ALL -> state.all.size
-                Filter.UPCOMING -> state.all.count { it.info.isUpcoming }
-                Filter.SINCE -> state.all.count { !it.info.isUpcoming }
+                Filter.UPCOMING -> state.all.count { it.isUpcoming }
+                Filter.SINCE -> state.all.count { !it.isUpcoming }
             }
             FilterChip(
                 selected = state.filter == filter,
@@ -186,14 +189,24 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val isCounter = event.isRunningCounter(info)
                 Text(
-                    text = listOfNotNull(event.yearsText(info), event.date.pretty()).joinToString(" · "),
+                    text = if (isCounter) {
+                        "Since ${event.date.pretty()}"
+                    } else {
+                        listOfNotNull(event.yearsText(info), event.date.pretty()).joinToString(" · ")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val detail = info.breakdown()
+                // For counters, also mention an earlier run that was longer than the current one
+                val best = event.bestStreak(info)
+                val detail = listOfNotNull(
+                    info.breakdown(),
+                    if (isCounter && best > event.elapsedDays(info)) "Best $best d" else null
+                ).joinToString(" · ").ifEmpty { null }
                 if (detail != null) {
                     Text(
                         text = detail,
@@ -205,12 +218,12 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = info.bigNumber(),
+                    text = event.displayNumber(info),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = numberColor
                 )
-                val unit = info.unitLabel()
+                val unit = event.displayUnit(info)
                 if (unit.isNotEmpty()) {
                     Text(
                         text = unit,
@@ -240,7 +253,7 @@ private fun EmptyState(onAdd: () -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Add a birthday to count down to,\nor a start date to count the days since.",
+            text = "Add a birthday to count down to,\nor start a habit or quit counter to see\nhow many days it has been.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant

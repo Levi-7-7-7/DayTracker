@@ -1,4 +1,4 @@
-# Day Tracker (v1.1)
+# Day Tracker (v1.2)
 
 Track dates: count down to birthdays and anniversaries, and count the days since
 something started (a habit, a decision, a goal).
@@ -10,6 +10,12 @@ something started (a habit, a decision, a goal).
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
+- **Habit counters (new in 1.2):** pick the *New habit* or *Quit* type to count the days
+  since you started a habit or quit an old one ("14 days free", "30 days strong").
+  Open a counter to see your current streak, best streak, number of restarts and
+  progress to the next milestone (1, 3, 7, 14, 21, 30, 60, 90, 120, 180, 270, 365 days,
+  then every year). "Start over from today" resets after a slip, keeps your best streak,
+  and can be undone. Reminders for counters celebrate milestones.
 - Home screen with a "Next up" hero card, Upcoming / Since filters, and event cards
 - Add and edit screen with live preview, categories, notes and a date picker
 - Yearly repeat: birthdays and anniversaries count down to the next occurrence
@@ -19,7 +25,7 @@ something started (a habit, a decision, a goal).
   for past dates. Needs notification permission on Android 13+.
 - Delete with Undo
 - Dark and light themes that follow the system
-- Database upgraded to version 2 (existing events are kept)
+- Database upgraded to version 3 (existing events are kept)
 
 ## Structure
 - `data/`      Room entity, categories, DAO, database + migration

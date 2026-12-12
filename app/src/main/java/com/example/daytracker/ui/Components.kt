@@ -24,10 +24,14 @@ import com.example.daytracker.data.Event
 import com.example.daytracker.data.categoryType
 import com.example.daytracker.ui.theme.HeroBrush
 import com.example.daytracker.util.EventInfo
-import com.example.daytracker.util.bigNumber
 import com.example.daytracker.util.breakdown
+import com.example.daytracker.util.daysText
+import com.example.daytracker.util.displayNumber
+import com.example.daytracker.util.displayUnit
+import com.example.daytracker.util.elapsedDays
+import com.example.daytracker.util.isRunningCounter
+import com.example.daytracker.util.nextMilestone
 import com.example.daytracker.util.pretty
-import com.example.daytracker.util.unitLabel
 
 /** Large gradient card showing one event's count. Used on the home screen and as the editor preview. */
 @Composable
@@ -62,12 +66,12 @@ fun HeroCard(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = info.bigNumber(),
+                    text = event.displayNumber(info),
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Bold,
                     color = onHero
                 )
-                val unit = info.unitLabel()
+                val unit = event.displayUnit(info)
                 if (unit.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -84,6 +88,16 @@ fun HeroCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = onHero.copy(alpha = 0.8f)
             )
+            if (event.isRunningCounter(info)) {
+                val elapsed = event.elapsedDays(info)
+                val next = nextMilestone(elapsed)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Next milestone: ${next.daysText()}  ·  ${(next - elapsed).daysText()} to go",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onHero.copy(alpha = 0.8f)
+                )
+            }
         }
     }
 }
