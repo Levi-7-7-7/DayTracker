@@ -6,7 +6,7 @@ something started (a habit, a decision, a goal).
 ## Open the project
 1. Unzip this folder.
 2. In Android Studio: File > Open > select the `DayTracker` folder.
-3. Click the elephant icon (Sync Project with Gradle Files) and wait for it to finish.
+3. Sync Project with Gradle Files.
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
