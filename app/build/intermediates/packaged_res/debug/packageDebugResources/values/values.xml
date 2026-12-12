@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="window_background">#FFF5F6FF</color>
-    <string name="app_name">Day Tracker</string>
-    <style name="Theme.DayTracker" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/window_background</item>
-    </style>
-</resources>
