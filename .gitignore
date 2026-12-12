@@ -12,7 +12,7 @@ build/
 keystore.jks
 .kotlin/
 *.log
-
+app/release/
 # Firebase (per-developer config; each person downloads their own, see CLOUD_SETUP.md)
 google-services.json
 .firebase/
