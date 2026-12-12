@@ -1,0 +1,60 @@
+package com.example.daytracker.reminder
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.example.daytracker.data.AppDatabase
+import com.example.daytracker.data.Category
+import com.example.daytracker.data.Event
+import com.example.daytracker.data.categoryType
+import com.example.daytracker.util.EventInfo
+import com.example.daytracker.util.computeInfo
+import java.time.LocalDate
+
+/** Runs about once a day and posts a notification for events that need one. */
+class ReminderWorker(
+    context: Context,
+    params: WorkerParameters
+) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val today = LocalDate.now()
+        val events = AppDatabase.get(applicationContext).eventDao().getAll()
+
+        events.filter { it.reminderEnabled }.forEach { event ->
+            val message = messageFor(event, event.computeInfo(today))
+            if (message != null) {
+                Notifier.show(applicationContext, event, message)
+            }
+        }
+        return Result.success()
+    }
+
+    private fun messageFor(event: Event, info: EventInfo): String? {
+        val days = info.days
+        return when {
+            days == 0L -> when {
+                event.repeatsYearly && info.years > 0 ->
+                    if (event.categoryType() == Category.BIRTHDAY) {
+                        "Turning ${info.years} today! 🎉"
+                    } else {
+                        "${info.years} year${if (info.years == 1) "" else "s"} today! 🎉"
+                    }
+                else -> "It's today! 🎉"
+            }
+            days == 1L -> "Happening tomorrow."
+            days < 0L && !event.repeatsYearly -> {
+                val elapsed = -days
+                when {
+                    elapsed % 365 == 0L -> {
+                        val years = elapsed / 365
+                        "$years year${if (years == 1L) "" else "s"} - $elapsed days since"
+                    }
+                    elapsed % 100 == 0L -> "$elapsed days since"
+                    else -> null
+                }
+            }
+            else -> null
+        }
+    }
+}

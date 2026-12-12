@@ -1,0 +1,4 @@
+com.example.daytracker.test.app-androidTest-0 C:\Users\lijot\Desktop\DayTracker\app\build\generated\res\resValues\androidTest\debug
+com.example.daytracker.test.app-mergeDebugAndroidTestResources-1 C:\Users\lijot\Desktop\DayTracker\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
+com.example.daytracker.test.app-mergeDebugAndroidTestResources-2 C:\Users\lijot\Desktop\DayTracker\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
+com.example.daytracker.test.app-debugAndroidTest-3 C:\Users\lijot\Desktop\DayTracker\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources

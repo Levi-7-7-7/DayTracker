@@ -1,0 +1,4 @@
+#Sat Dec 12 18:05:41 IST 2026
+base.0=C\:\\Users\\lijot\\Desktop\\DayTracker\\app\\build\\intermediates\\dex\\debugAndroidTest\\mergeProjectDexDebugAndroidTest\\0\\classes.dex
+path.0=0/classes.dex
+renamed.0=classes.dex
