@@ -1,5 +1,7 @@
 # Day Tracker (v1.3)
 
+**Made by Lijo Thomas.**
+
 Track dates: count down to birthdays and anniversaries, and count the days since
 something started (a habit, a decision, a goal).
 
@@ -38,3 +40,9 @@ something started (a habit, a decision, a goal).
 - `reminder/`  notification channel, daily WorkManager job
 - `util/`      date calculations (`computeInfo`) and text helpers
 
+## Author
+Day Tracker was designed and built by **Lijo Thomas**.
+
+## License
+Copyright (c) 2026 Lijo Thomas. Released under the MIT License: see `LICENSE`.
+Please keep the copyright notice and credit the author if you reuse the code.

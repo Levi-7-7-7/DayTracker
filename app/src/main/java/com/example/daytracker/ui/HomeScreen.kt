@@ -1,5 +1,8 @@
+// Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.ui.res.stringResource
+import com.example.daytracker.R
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.layout.ContentScale
@@ -107,6 +110,17 @@ fun HomeScreen(
                 items(state.visible, key = { it.event.id }) { ui ->
                     EventCard(ui = ui, onClick = { onEdit(ui.event.id) })
                 }
+            }
+            item {
+                Text(
+                    text = "Made by ${stringResource(R.string.developer_name)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
+                )
             }
         }
     }

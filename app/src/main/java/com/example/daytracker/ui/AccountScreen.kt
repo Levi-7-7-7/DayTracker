@@ -1,5 +1,9 @@
+// Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import com.example.daytracker.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -287,6 +291,24 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                     }
                 }
             }
+
+            Spacer(Modifier.height(24.dp))
+            val version = remember {
+                try {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            Text(
+                text = "Day Tracker" + (version?.let { " v$it" } ?: "") +
+                    "\nMade by ${stringResource(R.string.developer_name)}\n" +
+                    "\u00A9 2026 ${stringResource(R.string.developer_name)}. MIT License.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             message?.let {
                 Text(
