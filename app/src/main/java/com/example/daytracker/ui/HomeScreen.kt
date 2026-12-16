@@ -2,7 +2,7 @@
 package com.example.daytracker.ui
 
 import androidx.compose.material.icons.filled.Settings
-androidx.compose.runtime.remember
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
