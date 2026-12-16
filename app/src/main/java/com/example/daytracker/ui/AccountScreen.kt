@@ -306,7 +306,7 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text("Reminders", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Reminders are checked once a day at this time.",
+                "The default reminder time. Each event can also have its own time in the editor.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -367,7 +367,7 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 TextButton(onClick = {
                     val chosen = LocalTime.of(timeState.hour, timeState.minute)
                     ReminderPrefs.setTime(context, chosen)
-                    ReminderScheduler.reschedule(context)
+                    scope.launch { ReminderScheduler.reschedule(context) }
                     reminderTime = chosen
                     pickingTime = false
                 }) { Text("Save") }

@@ -8,14 +8,15 @@ import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.Category
 import com.example.daytracker.data.Event
 import com.example.daytracker.data.categoryType
+import com.example.daytracker.data.reminderTime
 import com.example.daytracker.util.EventInfo
 import com.example.daytracker.util.computeInfo
 import com.example.daytracker.util.daysText
 import com.example.daytracker.util.isMilestone
-import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
 
-/** Runs about once a day and posts a notification for events that need one. */
+/** Runs at the earliest reminder time and posts a notification for events that need one. */
 class ReminderWorker(
     context: Context,
     params: WorkerParameters
@@ -23,23 +24,26 @@ class ReminderWorker(
 
     override suspend fun doWork(): Result {
         try {
-            val today = LocalDate.now()
-            // A repeat run on the same day (for example after the time was changed) must not
-            // notify twice.
-            if (ReminderPrefs.lastRunDay(applicationContext) != today.toEpochDay()) {
-                val events = AppDatabase.get(applicationContext).eventDao().getAll()
-                events.filter { it.reminderEnabled }.forEach { event ->
+            val now = LocalDateTime.now()
+            val today = now.toLocalDate()
+            val global = ReminderPrefs.time(applicationContext)
+            // Only reminders whose time fell since the last check (never earlier than today's start)
+            val dayStart = today.atStartOfDay().minusSeconds(1)
+            val from = maxOf(dayStart, ReminderPrefs.lastRun(applicationContext) ?: dayStart)
+
+            val events = AppDatabase.get(applicationContext).eventDao().getAll()
+            events.filter { it.reminderEnabled && isDue(it.reminderTime(global), today, from, now) }
+                .forEach { event ->
                     val message = messageFor(event, event.computeInfo(today))
                     if (message != null) {
                         Notifier.show(applicationContext, event, message)
                     }
                 }
-                ReminderPrefs.markRan(applicationContext, today)
-            }
+            ReminderPrefs.markRan(applicationContext, now)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Never let one bad run stop the chain: tomorrow's check is queued below
+            // Never let one bad run stop the chain: the next check is queued below
         } finally {
             ReminderScheduler.scheduleNext(applicationContext)
         }

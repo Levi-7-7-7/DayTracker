@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.example.daytracker.R
 import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.ImageStore
+import com.example.daytracker.reminder.ReminderScheduler
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -286,6 +287,10 @@ class CloudRepository private constructor(private val appContext: Context) {
                 }
             }
             plan.purgeLocal.forEach { dao.delete(it) }
+            // Events from another device may have reminders: refresh when the next check runs
+            if (plan.insertLocal.isNotEmpty() || plan.updateLocal.isNotEmpty()) {
+                ReminderScheduler.reschedule(appContext)
+            }
 
             plan.push.chunked(BATCH_SIZE).forEach { chunk ->
                 val batch = db.batch()

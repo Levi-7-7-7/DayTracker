@@ -87,7 +87,13 @@ import com.example.daytracker.util.isRunningCounter
 import com.example.daytracker.util.milestoneProgress
 import com.example.daytracker.util.nextMilestone
 import com.example.daytracker.util.pretty
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import com.example.daytracker.reminder.ReminderPrefs
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -113,6 +119,8 @@ fun EditorScreen(
     var repeats by rememberSaveable(key) { mutableStateOf(initial?.repeatsYearly ?: true) }
     var remind by rememberSaveable(key) { mutableStateOf(initial?.reminderEnabled ?: false) }
     var image by rememberSaveable(key) { mutableStateOf(initial?.image ?: "") }
+    var reminderMinutes by rememberSaveable(key) { mutableStateOf(initial?.reminderMinutes ?: -1) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
@@ -207,6 +215,7 @@ fun EditorScreen(
                                 note = note.trim(),
                                 category = category,
                                 reminderEnabled = remind,
+                                reminderMinutes = reminderMinutes,
                                 // keep the counter history and the cloud identity when editing
                                 bestStreakDays = initial?.bestStreakDays ?: 0,
                                 resetCount = initial?.resetCount ?: 0,
@@ -359,7 +368,7 @@ fun EditorScreen(
                 subtitle = if (isCounter) {
                     "Celebrate milestones: 1, 3, 7, 14, 30, 90 days and more"
                 } else {
-                    "Day before, on the day, and every 100 days for past dates"
+                    "Day before, on the day, and every 100 days for past dates, at the time you pick"
                 },
                 checked = remind,
                 onCheckedChange = { on ->
@@ -375,6 +384,33 @@ fun EditorScreen(
                     }
                 }
             )
+
+            if (remind) {
+                val defaultTime = ReminderPrefs.time(context)
+                val shown = if (reminderMinutes in 0..1439) {
+                    LocalTime.of(reminderMinutes / 60, reminderMinutes % 60)
+                } else {
+                    defaultTime
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = { showTimePicker = true }) {
+                        Text("\u23F0  " + shown.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+                    }
+                    if (reminderMinutes in 0..1439) {
+                        TextButton(onClick = { reminderMinutes = -1 }) { Text("Use default time") }
+                    } else {
+                        Text(
+                            "Default time. Change it in Account & backup.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
 
             // Streak stats and "Start over", for saved counters that are already running
             if (initial != null) {
@@ -408,6 +444,31 @@ fun EditorScreen(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+
+    if (showTimePicker) {
+        val current = if (reminderMinutes in 0..1439) {
+            LocalTime.of(reminderMinutes / 60, reminderMinutes % 60)
+        } else {
+            ReminderPrefs.time(context)
+        }
+        val timeState = rememberTimePickerState(
+            initialHour = current.hour,
+            initialMinute = current.minute,
+            is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Reminder time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    reminderMinutes = timeState.hour * 60 + timeState.minute
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
+        )
     }
 
     if (showResetDialog && initial != null) {

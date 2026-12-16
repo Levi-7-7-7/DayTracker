@@ -2,15 +2,16 @@
 package com.example.daytracker.reminder
 
 import android.content.Context
-import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
 
 /** Small settings store for reminders: the time of day and bookkeeping for the daily job. */
 object ReminderPrefs {
     private const val FILE = "reminder_prefs"
     private const val KEY_HOUR = "hour"
     private const val KEY_MINUTE = "minute"
-    private const val KEY_LAST_RUN_DAY = "last_run_day"
+    private const val KEY_LAST_RUN = "last_run"
     private const val KEY_ASKED_PERMISSION = "asked_permission"
 
     private fun prefs(context: Context) =
@@ -26,11 +27,14 @@ object ReminderPrefs {
         prefs(context).edit().putInt(KEY_HOUR, time.hour).putInt(KEY_MINUTE, time.minute).apply()
     }
 
-    /** The day the daily job last posted its notifications, so a repeat run never notifies twice. */
-    fun lastRunDay(context: Context): Long = prefs(context).getLong(KEY_LAST_RUN_DAY, -1L)
+    /** When the reminder check last ran (local date and time), or null if it never has. */
+    fun lastRun(context: Context): LocalDateTime? {
+        val seconds = prefs(context).getLong(KEY_LAST_RUN, 0L)
+        return if (seconds == 0L) null else LocalDateTime.ofEpochSecond(seconds, 0, ZoneOffset.UTC)
+    }
 
-    fun markRan(context: Context, day: LocalDate) {
-        prefs(context).edit().putLong(KEY_LAST_RUN_DAY, day.toEpochDay()).apply()
+    fun markRan(context: Context, at: LocalDateTime) {
+        prefs(context).edit().putLong(KEY_LAST_RUN, at.toEpochSecond(ZoneOffset.UTC)).apply()
     }
 
     /** True once the app has shown the system notification permission prompt by itself. */

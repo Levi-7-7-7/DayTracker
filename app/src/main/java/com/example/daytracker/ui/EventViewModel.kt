@@ -8,6 +8,7 @@ import com.example.daytracker.cloud.CloudRepository
 import com.example.daytracker.data.AppDatabase
 import com.example.daytracker.data.Event
 import com.example.daytracker.data.ImageStore
+import com.example.daytracker.reminder.ReminderScheduler
 import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.computeInfo
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             cloud.requestSync()
+            ReminderScheduler.reschedule(getApplication<Application>())
         }
     }
 
@@ -91,6 +93,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.update(event.copy(deleted = true, updatedAt = System.currentTimeMillis()))
             cloud.requestSync()
+            ReminderScheduler.reschedule(getApplication<Application>())
         }
     }
 
@@ -109,6 +112,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.update(restarted)
             cloud.requestSync()
+            ReminderScheduler.reschedule(getApplication<Application>())
         }
     }
 
@@ -117,6 +121,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.insert(event.copy(deleted = false, updatedAt = System.currentTimeMillis()))
             cloud.requestSync()
+            ReminderScheduler.reschedule(getApplication<Application>())
         }
     }
 }

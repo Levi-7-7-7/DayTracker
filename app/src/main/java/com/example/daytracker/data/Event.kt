@@ -5,6 +5,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.time.LocalDate
+import java.time.LocalTime
 
 @Entity(tableName = "events")
 data class Event(
@@ -15,6 +16,8 @@ data class Event(
     @ColumnInfo(defaultValue = "''") val note: String = "",
     @ColumnInfo(defaultValue = "'OTHER'") val category: String = Category.OTHER.name,
     @ColumnInfo(defaultValue = "0") val reminderEnabled: Boolean = false,
+    /** Minutes after midnight this event's reminder fires, or -1 to use the app-wide reminder time. */
+    @ColumnInfo(defaultValue = "-1") val reminderMinutes: Int = -1,
     /** Longest earlier run (in days) that ended with a reset. Habit counters only. */
     @ColumnInfo(defaultValue = "0") val bestStreakDays: Long = 0,
     /** How many times the counter was started over. Habit counters only. */
@@ -28,3 +31,7 @@ data class Event(
     /** File name of this event's photo in app storage ([ImageStore]). Stays on this phone: never synced. */
     @ColumnInfo(defaultValue = "''") val image: String = ""
 )
+
+/** When this event's reminder fires: its own time if it has one, otherwise [default]. */
+fun Event.reminderTime(default: LocalTime): LocalTime =
+    if (reminderMinutes in 0..1439) LocalTime.of(reminderMinutes / 60, reminderMinutes % 60) else default
