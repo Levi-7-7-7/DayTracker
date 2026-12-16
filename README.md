@@ -28,6 +28,7 @@ something started (a habit, a decision, a goal).
 - Days-since breakdown ("1 yr 2 mo 5 d") for longer spans
 - Reminders (daily check around 9:00): day before, on the day, and every 100 days
   for past dates. Needs notification permission on Android 13+.
+- Rotate and crop a photo (free, 1:1, 4:3, 3:4, 16:9) when you add it; "Rotate / crop photo" edits an existing one
 - Optional photo on each event (backed up to your account when signed in), profile picture and editable name
 - Delete with Undo
 - Dark and light themes that follow the system

@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
@@ -132,18 +133,12 @@ fun EditorScreen(
     fun discardIfUnsaved(name: String) {
         if (name.isNotEmpty() && name != initial?.image) ImageStore.delete(context, name)
     }
+    // The picked (or existing) photo opens in the rotate/crop screen before it is saved
+    var cropUri by rememberSaveable { mutableStateOf<String?>(null) }
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) scope.launch {
-            val saved = withContext(Dispatchers.IO) { ImageStore.save(context, uri) }
-            if (saved == null) {
-                Toast.makeText(context, "Couldn't read that image", Toast.LENGTH_SHORT).show()
-            } else {
-                discardIfUnsaved(image)
-                image = saved
-            }
-        }
+        if (uri != null) cropUri = uri.toString()
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -349,6 +344,11 @@ fun EditorScreen(
                     TextButton(onClick = { discardIfUnsaved(image); image = "" }) { Text("Remove") }
                 }
             }
+            if (image.isNotEmpty()) {
+                TextButton(onClick = {
+                    cropUri = Uri.fromFile(ImageStore.file(context, image)).toString()
+                }) { Text("Rotate / crop photo") }
+            }
             Text(
                 "Photos are backed up to your account when you're signed in.",
                 style = MaterialTheme.typography.bodySmall,
@@ -424,6 +424,25 @@ fun EditorScreen(
                 }
             }
         }
+    }
+
+    cropUri?.let { picked ->
+        PhotoCropDialog(
+            uri = Uri.parse(picked),
+            onCancel = { cropUri = null },
+            onDone = { bitmap ->
+                cropUri = null
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) { ImageStore.saveBitmap(context, bitmap) }
+                    if (saved == null) {
+                        Toast.makeText(context, "Couldn't save that image", Toast.LENGTH_SHORT).show()
+                    } else {
+                        discardIfUnsaved(image)
+                        image = saved
+                    }
+                }
+            }
+        )
     }
 
     if (showPicker) {

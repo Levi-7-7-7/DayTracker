@@ -20,8 +20,17 @@ object ImageStore {
 
     fun file(context: Context, name: String): File = File(File(context.filesDir, DIR), name)
 
+    private const val EDIT_MAX_SIDE = 2048
+
     /** Copies a picked image into app storage (scaled down, upright, JPEG). Returns its file name. */
-    fun save(context: Context, uri: Uri): String? {
+    fun save(context: Context, uri: Uri): String? =
+        loadForEditing(context, uri, MAX_SIDE)?.let { saveBitmap(context, it) }
+
+    /**
+     * Reads a picked image for the rotate/crop screen: upright (the camera's rotation tag is
+     * applied) and no bigger than about [maxSide] pixels, so it is quick to edit.
+     */
+    fun loadForEditing(context: Context, uri: Uri, maxSide: Int = EDIT_MAX_SIDE): Bitmap? {
         return try {
             val resolver = context.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -29,7 +38,7 @@ object ImageStore {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
             var sample = 1
-            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+            while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
             val decoded = resolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
             } ?: return null
@@ -49,17 +58,31 @@ object ImageStore {
                 0f
             }
 
-            val scale = MAX_SIDE.toFloat() / max(decoded.width, decoded.height)
-            val matrix = Matrix().apply {
-                if (rotation != 0f) postRotate(rotation)
-                if (scale < 1f) postScale(scale, scale)
-            }
-            val result = if (rotation != 0f || scale < 1f) {
-                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-            } else {
+            if (rotation == 0f) {
                 decoded
+            } else {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
             }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
+    /** Stores a finished picture (scaled down to fit [MAX_SIDE], JPEG). Returns its file name. */
+    fun saveBitmap(context: Context, bitmap: Bitmap): String? {
+        return try {
+            val scale = MAX_SIDE.toFloat() / max(bitmap.width, bitmap.height)
+            val result = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).roundToInt().coerceAtLeast(1),
+                    (bitmap.height * scale).roundToInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                bitmap
+            }
             val name = UUID.randomUUID().toString() + ".jpg"
             val target = file(context, name)
             target.parentFile?.mkdirs()
