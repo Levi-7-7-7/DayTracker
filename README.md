@@ -12,8 +12,10 @@ something started (a habit, a decision, a goal).
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
+- **More dependable reminders (1.7.0):** they work offline, use an exact alarm with a background
+  job as backup, survive a restart, and catch up on reminders missed the day before.
 - **Full-screen photos (new in 1.7.0):** tap an event photo or your profile picture to view it
-  full screen; tap again or press back to close. A settings (gear) icon on the home screen now
+  full screen. Pinch or double-tap to zoom and drag to move around; tap or press back to close. A settings (gear) icon on the home screen now
   opens Account and backup, and new profile photos are saved sharper (up to 768 px).
 - **Login and cloud backup (new in 1.3):** sign in with email + password or Google (gear icon
   on the home screen) to back up your events and share them across devices. Works offline; the
@@ -29,7 +31,7 @@ something started (a habit, a decision, a goal).
 - Yearly repeat: birthdays and anniversaries count down to the next occurrence
   ("Turning 27", "5 years")
 - Days-since breakdown ("1 yr 2 mo 5 d") for longer spans
-- Reminders (daily check around 9:00): day before, on the day, and every 100 days
+- Reminders (9:00 by default, or your chosen time): day before, on the day, and every 100 days
   for past dates. Needs notification permission on Android 13+.
 - Rotate and crop a photo (free, 1:1, 4:3, 3:4, 16:9) when you add it; "Rotate / crop photo" edits an existing one
 - Optional photo on each event (backed up to your account when signed in), profile picture and editable name

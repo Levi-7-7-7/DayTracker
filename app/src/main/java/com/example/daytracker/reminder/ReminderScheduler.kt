@@ -1,7 +1,11 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.reminder
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -11,6 +15,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,14 +48,36 @@ object ReminderScheduler {
     private suspend fun enqueue(context: Context, policy: ExistingWorkPolicy) {
         val now = LocalDateTime.now()
         val global = ReminderPrefs.time(context)
-        val times = AppDatabase.get(context).eventDao().getAll()
+        val events = AppDatabase.get(context).eventDao().getAll()
             .filter { it.reminderEnabled }
-            .map { it.reminderTime(global) }
-        val next = nextWakeUp(now, times, global)
+        val times = events.map { it.reminderTime(global) }
+        // A reminder that is already late must not be pushed to tomorrow by a reschedule
+        val lastRun = ReminderPrefs.lastRun(context)
+        val overdue = policy == ExistingWorkPolicy.REPLACE && lastRun != null &&
+            times.any { isDue(it, now.toLocalDate(), lastRun, now) }
+        val next = if (overdue) now else nextWakeUp(now, times, global)
+        setAlarm(context, next)
         val request = OneTimeWorkRequestBuilder<ReminderWorker>()
             .setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, policy, request)
+    }
+
+    /** An alarm fires on time even while the phone is idle; the WorkManager job is the backup. */
+    private fun setAlarm(context: Context, at: LocalDateTime) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+        } else {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending)
+        }
     }
 }
 
