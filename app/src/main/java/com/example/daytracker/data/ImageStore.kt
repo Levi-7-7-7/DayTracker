@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import kotlin.math.max
@@ -83,6 +84,31 @@ object ImageStore {
         } catch (_: Exception) {
             null
         }
+    }
+
+    private const val MAX_UPLOAD_BYTES = 600_000 // base64 of this stays under Firestore's 1 MiB limit
+
+    /** The photo's bytes for the cloud copy, re-compressed if it is unusually large. Null if missing. */
+    fun readForUpload(context: Context, name: String): ByteArray? {
+        val f = file(context, name)
+        if (name.isBlank() || !f.exists()) return null
+        val bytes = f.readBytes()
+        if (bytes.size <= MAX_UPLOAD_BYTES) return bytes
+        val bitmap = BitmapFactory.decodeFile(f.path) ?: return null
+        for (quality in intArrayOf(75, 65, 55, 45)) {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (out.size() <= MAX_UPLOAD_BYTES) return out.toByteArray()
+        }
+        return null
+    }
+
+    /** Saves a photo downloaded from the cloud under its original name. */
+    fun write(context: Context, name: String, bytes: ByteArray) {
+        if (name.isBlank()) return
+        val target = file(context, name)
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
     }
 
     fun delete(context: Context, name: String) {

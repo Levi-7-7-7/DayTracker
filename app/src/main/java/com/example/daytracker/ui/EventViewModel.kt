@@ -81,6 +81,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
                 dao.update(stamped)
                 if (old.isNotEmpty() && old != stamped.image) {
                     withContext(Dispatchers.IO) { ImageStore.delete(getApplication<Application>(), old) }
+                    cloud.forgetPhoto(old)
                 }
             }
             cloud.requestSync()

@@ -22,22 +22,42 @@ data class SyncPlan(
     val purgeLocal: List<Event>
 )
 
+/**
+ * What [eventFromCloud] puts in [Event.image] for documents written before photos were backed
+ * up (they have no photo field at all). It means "unknown": never keep it in the database.
+ */
+const val IMAGE_UNKNOWN = "?"
+
 fun planSync(local: List<Event>, remote: List<Event>): SyncPlan {
     val localBySync = local.filter { it.syncId.isNotBlank() }.associateBy { it.syncId }
     val remoteBySync = remote.associateBy { it.syncId }
 
     val insert = remote.filter { it.syncId !in localBySync && !it.deleted }
-        .map { it.copy(id = 0) }
+        .map { it.copy(id = 0, image = if (it.image == IMAGE_UNKNOWN) "" else it.image) }
 
     val update = remote.mapNotNull { r ->
-        val l = localBySync[r.syncId]
-        // The photo is local-only, so the cloud copy (which has none) must not wipe it
-        if (l != null && r.updatedAt > l.updatedAt) r.copy(id = l.id, image = l.image) else null
+        val l = localBySync[r.syncId] ?: return@mapNotNull null
+        when {
+            // Newer cloud copy wins. A legacy copy has no photo information: keep our own photo.
+            r.updatedAt > l.updatedAt ->
+                r.copy(id = l.id, image = if (r.image == IMAGE_UNKNOWN) l.image else r.image)
+            // Same change, but the cloud knows a different photo (two phones that each only
+            // had a local photo): everyone settles on the cloud's, so they stop disagreeing
+            r.updatedAt == l.updatedAt && r.image.isNotEmpty() &&
+                r.image != IMAGE_UNKNOWN && r.image != l.image && !l.deleted ->
+                l.copy(image = r.image)
+            else -> null
+        }
     }
 
     val push = localBySync.values.filter { l ->
         val r = remoteBySync[l.syncId]
-        if (r == null) !l.deleted else l.updatedAt > r.updatedAt
+        when {
+            r == null -> !l.deleted
+            l.updatedAt > r.updatedAt -> true
+            // Legacy cloud copy without photo information: publish which photo this event has
+            else -> l.updatedAt == r.updatedAt && r.image == IMAGE_UNKNOWN && !l.deleted && l.image.isNotEmpty()
+        }
     }
 
     val purge = localBySync.values.filter { it.deleted && it.syncId !in remoteBySync }
@@ -56,6 +76,7 @@ fun Event.toCloudMap(): Map<String, Any> = mapOf(
     "category" to category,
     "reminderEnabled" to reminderEnabled,
     "reminderMinutes" to reminderMinutes.toLong(),
+    "image" to image, // the photo's file name; the picture itself lives in users/{uid}/photos
     "bestStreakDays" to bestStreakDays,
     "resetCount" to resetCount.toLong(),
     "updatedAt" to updatedAt,
@@ -85,6 +106,12 @@ fun eventFromCloud(syncId: String, data: Map<String, Any?>?): Event? {
         resetCount = (data["resetCount"] as? Number)?.toInt() ?: 0,
         syncId = syncId,
         updatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L,
-        deleted = data["deleted"] as? Boolean ?: false
+        deleted = data["deleted"] as? Boolean ?: false,
+        image = if (data.containsKey("image")) safePhotoName(data["image"] as? String) else IMAGE_UNKNOWN
     )
 }
+
+private val PHOTO_NAME = Regex("^[A-Za-z0-9-]{1,64}\\.jpg$")
+
+/** Photo names come from the cloud and become file names, so only plain "name.jpg" is accepted. */
+fun safePhotoName(name: String?): String = if (name != null && PHOTO_NAME.matches(name)) name else ""

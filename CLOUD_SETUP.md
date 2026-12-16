@@ -38,6 +38,15 @@ from `google-services.json` automatically; if it doesn't appear, copy the *Web c
 - **Delete account** removes the cloud backup and the account; habits on the phone are kept.
   Firebase requires a recent sign-in for this; if asked, sign out, sign in, then delete.
 
+## Photos
+- Event photos are backed up too: each one is a small JPEG stored in
+  `users/{uid}/photos/{name}`, separate from the event. **Re-publish `firestore.rules`** (step 1.4)
+  after updating the app, or photo uploads are refused.
+- Photos are uploaded before the event that uses them, downloaded on other devices, and
+  deleted from the cloud when the event or photo is removed. Existing phone-only photos are
+  uploaded on the first sync after updating.
+- Sign out waits until every photo is in the cloud before it clears the phone.
+
 ## Notes
 - Existing events are kept when upgrading (database version 3 -> 4) and are uploaded the
   first time you sign in.

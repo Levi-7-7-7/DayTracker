@@ -255,6 +255,13 @@ class CloudRepository private constructor(private val appContext: Context) {
             chunk.forEach { batch.delete(it.reference) }
             batch.commit().awaitWithTimeout()
         }
+        val photoDocs = db.collection("users").document(current.uid).collection("photos")
+            .get(Source.SERVER).awaitWithTimeout().documents
+        photoDocs.chunked(BATCH_SIZE).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(it.reference) }
+            batch.commit().awaitWithTimeout()
+        }
         profileDoc(current.uid).delete().awaitWithTimeout()
         current.delete().awaitWithTimeout()
         clearGoogleCredentialState()
@@ -282,8 +289,11 @@ class CloudRepository private constructor(private val appContext: Context) {
             plan.updateLocal.forEach { incoming ->
                 // Re-check right before writing: the person may have edited it meanwhile
                 val current = dao.getBySyncId(incoming.syncId)
-                if (current != null && incoming.updatedAt > current.updatedAt) {
-                    dao.update(incoming.copy(id = current.id, image = current.image))
+                if (current != null && incoming.updatedAt >= current.updatedAt) {
+                    dao.update(incoming.copy(id = current.id))
+                    if (current.image.isNotEmpty() && current.image != incoming.image) {
+                        ImageStore.delete(appContext, current.image)
+                    }
                 }
             }
             plan.purgeLocal.forEach { dao.delete(it) }
@@ -292,9 +302,17 @@ class CloudRepository private constructor(private val appContext: Context) {
                 ReminderScheduler.reschedule(appContext)
             }
 
-            plan.push.chunked(BATCH_SIZE).forEach { chunk ->
+            // Photos first, so an event is never published before its picture is in the cloud
+            val uploadFailed = syncPhotos(uid, plan)
+            val pushable = plan.push.filter { it.deleted || it.image.isEmpty() || it.image !in uploadFailed }
+
+            pushable.chunked(BATCH_SIZE).forEach { chunk ->
                 val batch = db.batch()
-                chunk.forEach { batch.set(col.document(it.syncId), it.toCloudMap()) }
+                chunk.forEach {
+                    // A deleted event no longer owns a photo
+                    val doc = if (it.deleted) it.copy(image = "") else it
+                    batch.set(col.document(it.syncId), doc.toCloudMap())
+                }
                 batch.commit().awaitWithTimeout()
             }
 
@@ -302,14 +320,122 @@ class CloudRepository private constructor(private val appContext: Context) {
 
             val now = System.currentTimeMillis()
             prefs.edit().putLong(KEY_LAST_SYNC, now).apply()
-            _sync.value = SyncState(syncing = false, lastSyncMillis = now, error = null)
-            true
+            if (uploadFailed.isEmpty()) {
+                _sync.value = SyncState(syncing = false, lastSyncMillis = now, error = null)
+                true
+            } else {
+                // Not "in step": signing out would wipe photos that aren't in the cloud yet
+                _sync.value = SyncState(
+                    syncing = false,
+                    lastSyncMillis = now,
+                    error = "Some photos couldn't be backed up yet. They'll be retried on the next sync."
+                )
+                false
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _sync.update { it.copy(syncing = false, error = friendly(e)) }
             false
         }
+    }
+
+    // ---------------------------------------------------------------- event photos
+
+    /**
+     * Keeps event photos in step: removes cloud photos nobody uses, downloads photos this phone
+     * is missing, uploads photos the cloud doesn't have. Pictures live in users/{uid}/photos/{name}
+     * (separate from the event so listing events stays light). Returns the names whose upload failed.
+     */
+    private suspend fun syncPhotos(uid: String, plan: SyncPlan): Set<String> {
+        val uploaded = stringSet(KEY_UPLOADED + uid)
+        val pending = stringSet(KEY_PENDING_DELETE + uid)
+        val addedPending = plan.push.filter { it.deleted && it.image.isNotEmpty() }.map { it.image }.toSet()
+        pending.addAll(addedPending)
+        val donePending = mutableSetOf<String>()
+
+        val live = dao.getAll().filter { it.image.isNotEmpty() }
+        val inUse = live.map { it.image }.toSet()
+        val failed = mutableSetOf<String>()
+
+        // 1. Remove cloud photos no event uses any more (best effort, retried next sync)
+        for (name in pending.toList()) {
+            if (name in inUse) {
+                donePending.add(name) // e.g. the delete was undone
+                continue
+            }
+            try {
+                photoDoc(uid, name).delete().awaitWithTimeout()
+                donePending.add(name)
+                uploaded.remove(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+
+        // 2. Download photos from other devices that this phone doesn't have yet (retried next sync)
+        for (name in inUse) {
+            if (ImageStore.file(appContext, name).exists()) continue
+            try {
+                val encoded = photoDoc(uid, name).get(Source.SERVER).awaitWithTimeout().getString("data")
+                if (!encoded.isNullOrEmpty()) {
+                    ImageStore.write(appContext, name, Base64.decode(encoded, Base64.NO_WRAP))
+                    uploaded.add(name)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+
+        // 3. Upload this phone's photos the cloud doesn't have yet
+        for (name in inUse) {
+            if (name in uploaded) continue
+            val bytes = ImageStore.readForUpload(appContext, name) ?: continue
+            try {
+                photoDoc(uid, name)
+                    .set(mapOf("data" to Base64.encodeToString(bytes, Base64.NO_WRAP)))
+                    .awaitWithTimeout()
+                uploaded.add(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed.add(name)
+            }
+        }
+
+        saveStringSet(KEY_UPLOADED + uid, uploaded)
+        // Merge with the list as it is now: a photo may have been queued for deletion meanwhile
+        synchronized(prefs) {
+            val latest = stringSet(KEY_PENDING_DELETE + uid)
+            latest.addAll(addedPending)
+            latest.removeAll(donePending)
+            saveStringSet(KEY_PENDING_DELETE + uid, latest)
+        }
+        return failed
+    }
+
+    /** Call when an event's photo was replaced or removed: its cloud copy is deleted on the next sync. */
+    fun forgetPhoto(name: String) {
+        val uid = auth.currentUser?.uid ?: return
+        if (!available || name.isBlank()) return
+        synchronized(prefs) {
+            val pending = stringSet(KEY_PENDING_DELETE + uid)
+            pending.add(name)
+            saveStringSet(KEY_PENDING_DELETE + uid, pending)
+        }
+    }
+
+    private fun photoDoc(uid: String, name: String) =
+        db.collection("users").document(uid).collection("photos").document(name.removeSuffix(".jpg"))
+
+    /** A copy of a saved string set (the one SharedPreferences returns must never be modified). */
+    private fun stringSet(key: String): MutableSet<String> =
+        prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+
+    private fun saveStringSet(key: String, value: Set<String>) {
+        prefs.edit().putStringSet(key, value).apply()
     }
 
     // ---------------------------------------------------------------- profile photo
@@ -407,7 +533,8 @@ class CloudRepository private constructor(private val appContext: Context) {
     private fun forgetSyncState(uid: String?) {
         uid?.let {
             photoFile(it).delete()
-            prefs.edit().remove(KEY_NAME + it).remove(KEY_HIDDEN + it).apply()
+            prefs.edit().remove(KEY_NAME + it).remove(KEY_HIDDEN + it)
+                .remove(KEY_UPLOADED + it).remove(KEY_PENDING_DELETE + it).apply()
         }
         _photo.value = null
         _name.value = null
@@ -493,6 +620,8 @@ class CloudRepository private constructor(private val appContext: Context) {
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_NAME = "name_"
         private const val KEY_HIDDEN = "photo_hidden_"
+        private const val KEY_UPLOADED = "photos_uploaded_"
+        private const val KEY_PENDING_DELETE = "photos_to_delete_"
         private const val MAX_NAME = 40
         private const val BATCH_SIZE = 400          // Firestore allows 500 writes per batch
         private const val TIMEOUT_MS = 20_000L

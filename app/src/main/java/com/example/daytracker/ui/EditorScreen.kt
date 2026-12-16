@@ -350,7 +350,7 @@ fun EditorScreen(
                 }
             }
             Text(
-                "Photos stay on this phone and are not backed up to the cloud.",
+                "Photos are backed up to your account when you're signed in.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
