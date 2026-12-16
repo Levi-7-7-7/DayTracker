@@ -12,6 +12,8 @@ something started (a habit, a decision, a goal).
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
+- **Google Calendar (new in 1.7.0):** turn on "Add upcoming events to Google Calendar" in Account &
+  backup. Upcoming and yearly events are added as all-day entries and follow your edits and deletes.
 - **More dependable reminders (1.7.0):** they work offline, use an exact alarm with a background
   job as backup, survive a restart, and catch up on reminders missed the day before.
 - **Full-screen photos (new in 1.7.0):** tap an event photo or your profile picture to view it

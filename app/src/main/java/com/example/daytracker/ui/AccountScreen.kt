@@ -1,6 +1,8 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.material3.Switch
+import com.example.daytracker.data.CalendarSync
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -326,6 +328,9 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
             }
 
             Spacer(Modifier.height(24.dp))
+            CalendarSetting()
+
+            Spacer(Modifier.height(24.dp))
             val version = remember {
                 try {
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -515,4 +520,44 @@ fun AccountAvatar(cloud: CloudRepository, size: Dp, onNoPhoto: () -> Unit) {
     val hidden by cloud.photoHidden.collectAsStateWithLifecycle()
     val u = user ?: return
     ProfilePicture(photo, if (hidden) null else u.photoUrl, name ?: u.name ?: u.email, size, viewable = true, onNoPhoto = onNoPhoto)
+}
+
+/** Switch that copies upcoming events into Google Calendar. Asks for calendar access when turned on. */
+@Composable
+private fun CalendarSetting() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(CalendarSync.enabled(context)) }
+
+    fun turnOn() {
+        CalendarSync.setEnabled(context, true)
+        on = true
+        scope.launch {
+            if (!CalendarSync.run(context)) {
+                CalendarSync.setEnabled(context, false)
+                on = false
+                Toast.makeText(context, "Couldn't use Google Calendar on this phone.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) turnOn()
+        else Toast.makeText(context, "Calendar permission is needed for this.", Toast.LENGTH_LONG).show()
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Add upcoming events to Google Calendar", modifier = Modifier.weight(1f))
+        Switch(
+            checked = on,
+            onCheckedChange = { checked ->
+                if (checked) {
+                    ask.launch(CalendarSync.PERMISSIONS)
+                } else {
+                    CalendarSync.setEnabled(context, false)
+                    on = false
+                }
+            }
+        )
+    }
 }

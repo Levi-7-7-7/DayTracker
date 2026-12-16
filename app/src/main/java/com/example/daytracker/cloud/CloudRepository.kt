@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.cloud
 
+import com.example.daytracker.data.CalendarSync
 import android.content.Context
 import android.util.Base64
 import androidx.credentials.ClearCredentialStateRequest
@@ -300,6 +301,7 @@ class CloudRepository private constructor(private val appContext: Context) {
             // Events from another device may have reminders: refresh when the next check runs
             if (plan.insertLocal.isNotEmpty() || plan.updateLocal.isNotEmpty()) {
                 ReminderScheduler.reschedule(appContext)
+                CalendarSync.run(appContext)
             }
 
             // Photos first, so an event is never published before its picture is in the cloud

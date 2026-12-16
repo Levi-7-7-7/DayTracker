@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import com.example.daytracker.data.CalendarSync
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -86,6 +87,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
             }
             cloud.requestSync()
             ReminderScheduler.reschedule(getApplication<Application>())
+            CalendarSync.run(getApplication<Application>())
         }
     }
 
@@ -95,6 +97,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
             dao.update(event.copy(deleted = true, updatedAt = System.currentTimeMillis()))
             cloud.requestSync()
             ReminderScheduler.reschedule(getApplication<Application>())
+            CalendarSync.run(getApplication<Application>())
         }
     }
 
@@ -114,6 +117,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
             dao.update(restarted)
             cloud.requestSync()
             ReminderScheduler.reschedule(getApplication<Application>())
+            CalendarSync.run(getApplication<Application>())
         }
     }
 
@@ -123,6 +127,7 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
             dao.insert(event.copy(deleted = false, updatedAt = System.currentTimeMillis()))
             cloud.requestSync()
             ReminderScheduler.reschedule(getApplication<Application>())
+            CalendarSync.run(getApplication<Application>())
         }
     }
 }
