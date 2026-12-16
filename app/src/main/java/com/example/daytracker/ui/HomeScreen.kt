@@ -69,7 +69,9 @@ fun HomeScreen(
     onFilter: (Filter) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
-    onAccount: () -> Unit
+    onAccount: () -> Unit,
+    notificationsBlocked: Boolean = false,
+    onFixNotifications: () -> Unit = {}
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -92,6 +94,10 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { Header(state, onAccount) }
+
+            if (notificationsBlocked) {
+                item { NotificationBanner(onFixNotifications) }
+            }
 
             if (state.loaded && state.all.isEmpty()) {
                 item { EmptyState(onAdd) }
@@ -122,6 +128,34 @@ fun HomeScreen(
                         .padding(top = 16.dp)
                 )
             }
+        }
+    }
+}
+
+/** Shown when an event has a reminder but notifications are blocked, so it could never fire. */
+@Composable
+private fun NotificationBanner(onFix: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Reminders are turned off",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                text = "Notifications are blocked for Day Tracker, so your reminders can't reach you.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(onClick = onFix) { Text("Open notification settings") }
         }
     }
 }

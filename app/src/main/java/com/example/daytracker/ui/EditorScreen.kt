@@ -82,6 +82,7 @@ import com.example.daytracker.util.bestStreak
 import com.example.daytracker.util.computeInfo
 import com.example.daytracker.util.daysText
 import com.example.daytracker.util.elapsedDays
+import com.example.daytracker.util.isLeapDay
 import com.example.daytracker.util.isRunningCounter
 import com.example.daytracker.util.milestoneProgress
 import com.example.daytracker.util.nextMilestone
@@ -161,6 +162,8 @@ fun EditorScreen(
         isCounter && date.isAfter(today) -> "Future start date: counts down until you begin."
         isCounter && categoryType == Category.QUIT -> "The day you quit. Counts the days since."
         isCounter -> "The day you started. Counts the days since."
+        repeats && date.isLeapDay() -> "Counts down to 29 February every year " +
+            "(28 February in years without a leap day)."
         repeats -> "Counts down to the next ${date.dayOfMonth} " +
             "${date.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}, every year."
         date.isAfter(today) -> "Future date: shows a countdown."

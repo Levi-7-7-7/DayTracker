@@ -6,6 +6,7 @@ import com.example.daytracker.data.Event
 import com.example.daytracker.data.categoryType
 import java.time.LocalDate
 import java.time.Period
+import java.time.Year
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
@@ -26,15 +27,24 @@ data class EventInfo(
     val isUpcoming: Boolean get() = days >= 0
 }
 
+/** True for an event dated 29 February. */
+fun LocalDate.isLeapDay(): Boolean = monthValue == 2 && dayOfMonth == 29
+
+/**
+ * This date's anniversary in [year]. A 29 February date falls on 28 February in years that
+ * have no leap day, and stays on 29 February in leap years.
+ */
+fun LocalDate.inYear(year: Int): LocalDate =
+    if (isLeapDay() && !Year.isLeap(year.toLong())) LocalDate.of(year, 2, 28) else withYear(year)
+
 /**
  * For yearly events (birthdays, anniversaries) the target is the next occurrence.
  * For one-off events the target is the event date itself.
  */
 fun Event.computeInfo(today: LocalDate = LocalDate.now()): EventInfo {
     val target = if (repeatsYearly && date.isBefore(today)) {
-        // withYear() moves Feb 29 to Feb 28 in non-leap years
-        val thisYear = date.withYear(today.year)
-        if (thisYear.isBefore(today)) date.withYear(today.year + 1) else thisYear
+        val thisYear = date.inYear(today.year)
+        if (thisYear.isBefore(today)) date.inYear(today.year + 1) else thisYear
     } else {
         date
     }

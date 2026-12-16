@@ -13,6 +13,7 @@ import com.example.daytracker.util.computeInfo
 import com.example.daytracker.util.daysText
 import com.example.daytracker.util.isMilestone
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 
 /** Runs about once a day and posts a notification for events that need one. */
 class ReminderWorker(
@@ -21,14 +22,26 @@ class ReminderWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val today = LocalDate.now()
-        val events = AppDatabase.get(applicationContext).eventDao().getAll()
-
-        events.filter { it.reminderEnabled }.forEach { event ->
-            val message = messageFor(event, event.computeInfo(today))
-            if (message != null) {
-                Notifier.show(applicationContext, event, message)
+        try {
+            val today = LocalDate.now()
+            // A repeat run on the same day (for example after the time was changed) must not
+            // notify twice.
+            if (ReminderPrefs.lastRunDay(applicationContext) != today.toEpochDay()) {
+                val events = AppDatabase.get(applicationContext).eventDao().getAll()
+                events.filter { it.reminderEnabled }.forEach { event ->
+                    val message = messageFor(event, event.computeInfo(today))
+                    if (message != null) {
+                        Notifier.show(applicationContext, event, message)
+                    }
+                }
+                ReminderPrefs.markRan(applicationContext, today)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Never let one bad run stop the chain: tomorrow's check is queued below
+        } finally {
+            ReminderScheduler.scheduleNext(applicationContext)
         }
         return Result.success()
     }

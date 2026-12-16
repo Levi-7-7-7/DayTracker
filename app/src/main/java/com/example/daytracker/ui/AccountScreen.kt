@@ -68,7 +68,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.daytracker.cloud.CloudRepository
 import kotlinx.coroutines.launch
+import android.widget.Toast
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import com.example.daytracker.reminder.Notifier
+import com.example.daytracker.reminder.ReminderPrefs
+import com.example.daytracker.reminder.ReminderScheduler
 import java.text.DateFormat
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 
 /** Login, cloud backup status, sign out and account deletion. */
@@ -91,6 +100,8 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
+    var reminderTime by remember { mutableStateOf(ReminderPrefs.time(context)) }
+    var pickingTime by remember { mutableStateOf(false) }
 
     /** Runs a cloud action, shows its error (or [success]) and blocks double taps. */
     fun run(success: String? = null, block: suspend () -> String?) {
@@ -292,6 +303,27 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 }
             }
 
+            Spacer(Modifier.height(8.dp))
+            Text("Reminders", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Reminders are checked once a day at this time.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickingTime = true }) {
+                    Text("Time: " + reminderTime.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+                }
+                TextButton(onClick = {
+                    if (Notifier.enabled(context)) {
+                        Notifier.showTest(context)
+                    } else {
+                        Toast.makeText(context, "Notifications are blocked. Opening settings…", Toast.LENGTH_SHORT).show()
+                        context.startActivity(Notifier.settingsIntent(context))
+                    }
+                }) { Text("Send a test") }
+            }
+
             Spacer(Modifier.height(24.dp))
             val version = remember {
                 try {
@@ -319,6 +351,29 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (pickingTime) {
+        val timeState = rememberTimePickerState(
+            initialHour = reminderTime.hour,
+            initialMinute = reminderTime.minute,
+            is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+        )
+        AlertDialog(
+            onDismissRequest = { pickingTime = false },
+            title = { Text("Reminder time") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val chosen = LocalTime.of(timeState.hour, timeState.minute)
+                    ReminderPrefs.setTime(context, chosen)
+                    ReminderScheduler.reschedule(context)
+                    reminderTime = chosen
+                    pickingTime = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { pickingTime = false }) { Text("Cancel") } }
+        )
     }
 
     if (editingName) {
