@@ -1,6 +1,11 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.ui.platform.LocalUriHandler
+import android.provider.Settings
+import android.os.Build
+import android.content.Intent
+import android.app.AlarmManager
 import androidx.compose.material3.Switch
 import com.example.daytracker.data.CalendarSync
 import androidx.compose.foundation.clickable
@@ -327,8 +332,14 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 }) { Text("Send a test") }
             }
 
+            ExactAlarmSetting()
+
             Spacer(Modifier.height(24.dp))
             CalendarSetting()
+
+            val uriHandler = LocalUriHandler.current
+            val privacyUrl = stringResource(R.string.privacy_url)
+            TextButton(onClick = { uriHandler.openUri(privacyUrl) }) { Text("Privacy policy") }
 
             Spacer(Modifier.height(24.dp))
             val version = remember {
@@ -560,4 +571,18 @@ private fun CalendarSetting() {
             }
         )
     }
+}
+
+/** Android 14+ keeps exact alarms off until the person allows them; reminders may be late without it. */
+@Composable
+private fun ExactAlarmSetting() {
+    val context = LocalContext.current
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+    ) return
+    TextButton(onClick = {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+        )
+    }) { Text("Allow on-time reminders") }
 }

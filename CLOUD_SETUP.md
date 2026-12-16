@@ -13,7 +13,7 @@ the app still builds and simply shows "Cloud backup isn't set up in this build."
 
 ## 2. Register the Android app
 1. Project settings (gear) > **Add app > Android**.
-2. Package name: `com.example.daytracker`
+2. Package name: `io.github.levi_7_7_7.daytracker`
 3. SHA-1: get it with `./gradlew signingReport` (use the `debug` variant's SHA-1 while testing;
    add your release key's SHA-1 too before publishing). Google sign-in fails without it.
 4. Download **google-services.json** and put it in the `app/` folder

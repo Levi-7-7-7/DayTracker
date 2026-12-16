@@ -4,4 +4,5 @@
     <!-- Optional: Web client ID for Google sign-in. Leave empty if google-services.json
          provides it (see CLOUD_SETUP.md). -->
     <string name="google_web_client_id" translatable="false"></string>
+    <string name="privacy_url" translatable="false">https://levi-7-7-7.github.io/DayTracker/privacy.html</string>
 </resources>

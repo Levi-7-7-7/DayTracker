@@ -18,3 +18,7 @@ google-services.json
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# Release signing: never commit these
+keystore.properties
+*.jks
