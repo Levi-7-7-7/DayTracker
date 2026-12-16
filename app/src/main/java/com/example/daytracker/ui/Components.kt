@@ -1,6 +1,10 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
@@ -69,6 +73,8 @@ fun HeroCard(
 ) {
     val onHero = Color.White
     val photo = rememberEventBitmap(event.image, 200)
+    var viewing by remember { mutableStateOf(false) }
+    if (viewing) EventPhotoViewer(event.image) { viewing = false }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -86,6 +92,7 @@ fun HeroCard(
                     .size(64.dp)
                     .clip(CircleShape)
                     .border(2.dp, onHero.copy(alpha = 0.6f), CircleShape)
+                    .clickable { viewing = true }
             )
         }
         Column(modifier = Modifier.padding(end = if (photo != null) 76.dp else 0.dp)) {

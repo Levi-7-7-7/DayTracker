@@ -1,6 +1,11 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.material.icons.filled.Settings
+androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.stringResource
 import com.example.daytracker.R
 import androidx.compose.foundation.Image
@@ -28,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -181,12 +185,9 @@ private fun Header(state: HomeState, onAccount: () -> Unit) {
             }
             val cloud = CloudRepository.get(LocalContext.current)
             val account by cloud.user.collectAsStateWithLifecycle()
+            if (account != null) AccountAvatar(cloud, 36.dp, onNoPhoto = onAccount)
             IconButton(onClick = onAccount) {
-                if (account == null) {
-                    Icon(Icons.Filled.Person, contentDescription = "Account and backup")
-                } else {
-                    AccountAvatar(cloud, 36.dp)
-                }
+                Icon(Icons.Filled.Settings, contentDescription = "Account and backup")
             }
         }
 
@@ -243,11 +244,14 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             val photo = rememberEventBitmap(event.image, 160)
+            var viewing by remember { mutableStateOf(false) }
+            if (viewing) EventPhotoViewer(event.image) { viewing = false }
             Box(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                    .then(if (photo != null) Modifier.clickable { viewing = true } else Modifier),
                 contentAlignment = Alignment.Center
             ) {
                 if (photo != null) {

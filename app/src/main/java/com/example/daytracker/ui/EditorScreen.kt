@@ -1,6 +1,8 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.clickable
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
@@ -317,11 +319,14 @@ fun EditorScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val thumb = rememberEventBitmap(image, 200)
+                var viewing by remember { mutableStateOf(false) }
+                if (viewing) EventPhotoViewer(image) { viewing = false }
                 Box(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                        .then(if (thumb != null) Modifier.clickable { viewing = true } else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     if (thumb != null) {

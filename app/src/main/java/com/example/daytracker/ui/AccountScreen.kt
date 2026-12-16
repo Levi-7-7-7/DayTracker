@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.example.daytracker.R
@@ -232,7 +233,7 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
                 else -> {
                     val shownName = customName ?: current.name
                     val googlePhoto = if (photoHidden) null else current.photoUrl
-                    ProfilePicture(customPhoto, googlePhoto, shownName ?: current.email)
+                    ProfilePicture(customPhoto, googlePhoto, shownName ?: current.email, viewable = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
@@ -418,21 +419,29 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
     }
 }
 
-/** Square-crops the picked image to 256 px and compresses it to a small JPEG (about 20 KB). */
+/** Square-crops the picked image to at most 768 px, as a JPEG small enough for the profile document. */
 private fun prepareProfilePhoto(context: Context, uri: Uri): ByteArray? = try {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= 768 && bounds.outHeight / (sample * 2) >= 768) sample *= 2
     val decoded = resolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     }
     decoded?.let { bmp ->
         val side = minOf(bmp.width, bmp.height)
         val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
-        val small = Bitmap.createScaledBitmap(square, 256, 256, true)
-        ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        val target = minOf(side, 768)
+        val scaled = Bitmap.createScaledBitmap(square, target, target, true)
+        // Base64 adds a third, and firestore.rules caps the photo at 300,000 characters
+        var quality = 85
+        var jpeg: ByteArray
+        do {
+            jpeg = ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+            quality -= 10
+        } while (jpeg.size > 200_000 && quality > 20)
+        jpeg
     }
 } catch (e: Exception) {
     null
@@ -444,15 +453,18 @@ internal fun ProfilePicture(
     custom: ByteArray?,
     url: String?,
     label: String?,
-    size: Dp = 72.dp
+    size: Dp = 72.dp,
+    viewable: Boolean = false,
+    onNoPhoto: (() -> Unit)? = null
 ) {
+    var viewing by remember { mutableStateOf(false) }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, custom, url) {
         value = withContext(Dispatchers.IO) {
             try {
                 when {
                     custom != null -> BitmapFactory.decodeByteArray(custom, 0, custom.size)
                     !url.isNullOrBlank() ->
-                        URL(url.replace("http://", "https://")).openStream().use { BitmapFactory.decodeStream(it) }
+                        URL(url.replace("http://", "https://").let { if (viewable) it.replace("=s96-c", "=s1024-c") else it }).openStream().use { BitmapFactory.decodeStream(it) }
                     else -> null
                 }?.asImageBitmap()
             } catch (e: Exception) {
@@ -464,10 +476,18 @@ internal fun ProfilePicture(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .then(
+                when {
+                    viewable && bitmap != null -> Modifier.clickable { viewing = true }
+                    onNoPhoto != null -> Modifier.clickable(onClick = onNoPhoto)
+                    else -> Modifier
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         val img = bitmap
+        if (viewing && img != null) PhotoViewerDialog(img) { viewing = false }
         if (img != null) {
             Image(
                 bitmap = img,
@@ -488,11 +508,11 @@ internal fun ProfilePicture(
 
 /** Small round avatar of the signed-in person (own photo, else Google photo, else initial). */
 @Composable
-fun AccountAvatar(cloud: CloudRepository, size: Dp) {
+fun AccountAvatar(cloud: CloudRepository, size: Dp, onNoPhoto: () -> Unit) {
     val user by cloud.user.collectAsStateWithLifecycle()
     val photo by cloud.customPhoto.collectAsStateWithLifecycle()
     val name by cloud.customName.collectAsStateWithLifecycle()
     val hidden by cloud.photoHidden.collectAsStateWithLifecycle()
     val u = user ?: return
-    ProfilePicture(photo, if (hidden) null else u.photoUrl, name ?: u.name ?: u.email, size)
+    ProfilePicture(photo, if (hidden) null else u.photoUrl, name ?: u.name ?: u.email, size, viewable = true, onNoPhoto = onNoPhoto)
 }
