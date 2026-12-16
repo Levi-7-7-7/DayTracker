@@ -1,4 +1,4 @@
-# Day Tracker (v1.3)
+# Day Tracker (v1.7.0)
 
 **Made by Lijo Thomas.**
 
@@ -12,7 +12,10 @@ something started (a habit, a decision, a goal).
 4. Run on an emulator or device (minSdk 26).
 
 ## What's in this version
-- **Login and cloud backup (new in 1.3):** sign in with email + password or Google (person icon
+- **Full-screen photos (new in 1.7.0):** tap an event photo or your profile picture to view it
+  full screen; tap again or press back to close. A settings (gear) icon on the home screen now
+  opens Account and backup, and new profile photos are saved sharper (up to 768 px).
+- **Login and cloud backup (new in 1.3):** sign in with email + password or Google (gear icon
   on the home screen) to back up your events and share them across devices. Works offline; the
   newest change wins. Needs a one-time Firebase setup: see `CLOUD_SETUP.md`.
 - **Habit counters (new in 1.2):** pick the *New habit* or *Quit* type to count the days
