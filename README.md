@@ -18,7 +18,9 @@ Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug
 - **Home-screen widget (new in 1.8.0):** long-press the home screen, choose
   Widgets > Day Tracker > *Next up*. It shows your next upcoming event, or the longest running one
   when nothing is coming up (the same choice as the card at the top of the app). Tap it to open that
-  event. It updates after every change and at midnight. The code is in `widget/`.
+  event. It updates after every change and at midnight. Drag its corners to resize it: small shows
+  just the days and the event name, medium adds the label and date, and large adds the event's
+  photo, the weekday and details like "Turning 27". The code is in `widget/`.
 - **Account and security (1.8.0):**
   - Deleting your account asks for your password (or Google) inside the app, with no sign out and
     sign in first.
