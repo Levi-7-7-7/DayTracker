@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.ui
 
+import com.example.daytracker.R
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -85,7 +86,7 @@ fun DayTrackerRoot(
         }
     }
 
-    BackHandler(enabled = editorOpen) { editorOpen = false }
+    // The editor handles its own Back button (it asks before discarding changes)
     BackHandler(enabled = accountOpen && !editorOpen) { accountOpen = false }
 
     if (accountOpen && !editorOpen) {
@@ -100,6 +101,7 @@ fun DayTrackerRoot(
             if (editingId != null && editing == null) {
                 // Still loading, or the event no longer exists
                 Box(Modifier.fillMaxSize())
+                BackHandler { editorOpen = false }
                 LaunchedEffect(state.loaded, editing) {
                     if (state.loaded) editorOpen = false
                 }
@@ -111,17 +113,23 @@ fun DayTrackerRoot(
                         viewModel.save(event)
                         editorOpen = false
                     },
-                    onReset = { event ->
+                    onReset = { event, edited ->
                         editorOpen = false
+                        // Undo puts back the old streak and date but keeps the edits that were saved with it
+                        val undoTo = edited.copy(
+                            date = event.date,
+                            bestStreakDays = event.bestStreakDays,
+                            resetCount = event.resetCount
+                        )
                         scope.launch {
-                            viewModel.reset(event)
+                            viewModel.reset(event, edited)
                             val result = snackbarHostState.showSnackbar(
-                                message = "Counter restarted from today",
-                                actionLabel = "Undo",
+                                message = context.getString(R.string.snackbar_counter_restarted),
+                                actionLabel = context.getString(R.string.action_undo),
                                 duration = SnackbarDuration.Short
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                viewModel.restore(event)
+                                viewModel.restore(undoTo)
                             }
                         }
                     },
@@ -130,8 +138,8 @@ fun DayTrackerRoot(
                         scope.launch {
                             viewModel.delete(event)
                             val result = snackbarHostState.showSnackbar(
-                                message = "Event deleted",
-                                actionLabel = "Undo",
+                                message = context.getString(R.string.snackbar_event_deleted),
+                                actionLabel = context.getString(R.string.action_undo),
                                 duration = SnackbarDuration.Short
                             )
                             if (result == SnackbarResult.ActionPerformed) {

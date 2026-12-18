@@ -74,4 +74,43 @@ class SyncPlannerTest {
         assertEquals("", eventFromCloud("a", base + ("image" to ""))!!.image)
         assertEquals(IMAGE_UNKNOWN, eventFromCloud("a", base)!!.image)
     }
+
+    private val now = 10L * TOMBSTONE_TTL_MS
+    private val old = now - TOMBSTONE_TTL_MS - 1
+    private val recent = now - 1_000L
+
+    @Test fun oldCloudDeletionMarker_isRemovedFromCloud() {
+        val plan = planSync(emptyList(), listOf(ev("a", old, deleted = true)), now)
+        assertEquals("a", plan.purgeRemote.single().syncId)
+        assertTrue(plan.insertLocal.isEmpty() && plan.push.isEmpty())
+    }
+
+    @Test fun recentCloudDeletionMarker_isKept() {
+        val plan = planSync(emptyList(), listOf(ev("a", recent, deleted = true)), now)
+        assertTrue(plan.purgeRemote.isEmpty())
+    }
+
+    @Test fun oldLiveCloudEvent_isNeverRemoved() {
+        val plan = planSync(emptyList(), listOf(ev("a", old)), now)
+        assertTrue(plan.purgeRemote.isEmpty())
+    }
+
+    @Test fun oldMarker_andLocalDeletedRow_areBothRemovedAndNotPushedAgain() {
+        val plan = planSync(listOf(ev("a", old, deleted = true)), listOf(ev("a", old, deleted = true)), now)
+        assertEquals(1, plan.purgeRemote.size)
+        assertEquals(1, plan.purgeLocal.size)
+        assertTrue(plan.push.isEmpty())
+    }
+
+    @Test fun oldMarker_localLiveEventWithOlderChange_getsDeletedHere() {
+        val plan = planSync(listOf(ev("a", old - 5)), listOf(ev("a", old, deleted = true)), now)
+        assertEquals(1, plan.purgeRemote.size)
+        assertTrue(plan.updateLocal.single().deleted)
+    }
+
+    @Test fun oldMarker_localNewerChange_winsAndIsPushed() {
+        val plan = planSync(listOf(ev("a", recent)), listOf(ev("a", old, deleted = true)), now)
+        assertTrue(plan.purgeRemote.isEmpty())
+        assertEquals(1, plan.push.size)
+    }
 }

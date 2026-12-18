@@ -105,16 +105,25 @@ class EventViewModel(app: Application) : AndroidViewModel(app) {
      * Starts a habit counter over from today. The run that just ended is kept as the
      * best streak if it was the longest, and the reset is counted.
      */
-    fun reset(event: Event) {
+    fun reset(event: Event, edited: Event = event) {
         val today = LocalDate.now()
-        val restarted = event.copy(
+        // The streak comes from the saved event; every other field comes from what is on screen,
+        // so edits that were not saved yet are kept instead of being thrown away.
+        val restarted = edited.copy(
+            id = event.id,
+            syncId = event.syncId,
             date = today,
             bestStreakDays = event.bestStreak(event.computeInfo(today)),
             resetCount = event.resetCount + 1,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            deleted = false
         )
         viewModelScope.launch {
             dao.update(restarted)
+            if (event.image.isNotEmpty() && event.image != restarted.image) {
+                withContext(Dispatchers.IO) { ImageStore.delete(getApplication<Application>(), event.image) }
+                cloud.forgetPhoto(event.image)
+            }
             cloud.requestSync()
             ReminderScheduler.reschedule(getApplication<Application>())
             CalendarSync.run(getApplication<Application>())

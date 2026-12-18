@@ -1,0 +1,21 @@
+# GitHub opens a pull request when a library has a new version. The "Build and test" workflow
+# then runs on that pull request, so you can see whether the update is safe before merging it.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      firebase:
+        patterns: ["com.google.firebase*"]
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

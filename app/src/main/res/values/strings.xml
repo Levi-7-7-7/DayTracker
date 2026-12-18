@@ -5,4 +5,267 @@
          provides it (see CLOUD_SETUP.md). -->
     <string name="google_web_client_id" translatable="false"></string>
     <string name="privacy_url" translatable="false">https://levi-7-7-7.github.io/DayTracker/privacy.html</string>
+
+    <!-- ===== Common actions ===== -->
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_done">Done</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_undo">Undo</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_delete">Delete</string>
+
+    <!-- ===== Categories and filters ===== -->
+    <string name="category_birthday">Birthday</string>
+    <string name="category_anniversary">Anniversary</string>
+    <string name="category_goal">Goal</string>
+    <string name="category_habit">New habit</string>
+    <string name="category_quit">Quit</string>
+    <string name="category_trip">Trip</string>
+    <string name="category_other">Other</string>
+    <string name="filter_all">All</string>
+    <string name="filter_upcoming">Upcoming</string>
+    <string name="filter_since">Since</string>
+    <string name="filter_chip_label">%1$s %2$d</string>
+
+    <!-- ===== Day counts and labels ===== -->
+    <string name="today_big">Today</string>
+    <plurals name="days_count">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="years_count">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+    <plurals name="unit_days_left">
+        <item quantity="one">day left</item>
+        <item quantity="other">days left</item>
+    </plurals>
+    <plurals name="unit_days_since">
+        <item quantity="one">day since</item>
+        <item quantity="other">days since</item>
+    </plurals>
+    <plurals name="unit_days_free">
+        <item quantity="one">day free</item>
+        <item quantity="other">days free</item>
+    </plurals>
+    <plurals name="unit_days_strong">
+        <item quantity="one">day strong</item>
+        <item quantity="other">days strong</item>
+    </plurals>
+    <string name="breakdown_years">%1$d yr</string>
+    <string name="breakdown_months">%1$d mo</string>
+    <string name="breakdown_days">%1$d d</string>
+    <string name="turning_age">Turning %1$d</string>
+    <string name="next_milestone">Next milestone: %1$s · %2$s to go</string>
+
+    <!-- ===== Home screen ===== -->
+    <string name="home_tagline">Every day counts</string>
+    <string name="hero_next_up">NEXT UP</string>
+    <string name="hero_longest_running">LONGEST RUNNING</string>
+    <string name="hero_preview">PREVIEW</string>
+    <string name="new_event">New event</string>
+    <string name="home_nothing_in_list">Nothing in this list yet.</string>
+    <string name="made_by">Made by %1$s</string>
+    <string name="cd_account_backup">Account and backup</string>
+    <string name="notif_banner_title">Reminders are turned off</string>
+    <string name="notif_banner_body">Notifications are blocked for Day Tracker, so your reminders can\'t reach you.</string>
+    <string name="notif_banner_button">Open notification settings</string>
+    <string name="card_since_date">Since %1$s</string>
+    <string name="card_best_days">Best %1$d d</string>
+    <string name="empty_title">Nothing tracked yet</string>
+    <string name="empty_body">Add a birthday to count down to,\nor start a habit or quit counter to see\nhow many days it has been.</string>
+    <string name="empty_button">Add your first event</string>
+    <string name="snackbar_counter_restarted">Counter restarted from today</string>
+    <string name="snackbar_event_deleted">Event deleted</string>
+
+    <!-- ===== Editor ===== -->
+    <string name="editor_untitled">Untitled</string>
+    <string name="editor_title_new">New event</string>
+    <string name="editor_title_edit">Edit event</string>
+    <string name="editor_save_new">Save event</string>
+    <string name="editor_save_changes">Save changes</string>
+    <string name="editor_type">Type</string>
+    <string name="editor_category_chip">%1$s %2$s</string>
+    <string name="editor_field_title">Title</string>
+    <string name="editor_placeholder_quit">e.g. Quit sugar, Quit smoking</string>
+    <string name="editor_placeholder_habit">e.g. Morning walk, Read daily</string>
+    <string name="editor_placeholder_other">e.g. Mom\'s birthday, Quit sugar</string>
+    <string name="editor_date_button">"📅  %1$s"</string>
+    <string name="editor_field_note">Note (optional)</string>
+    <string name="editor_photo_optional">Photo (optional)</string>
+    <string name="cd_event_photo">Event photo</string>
+    <string name="editor_add_photo">Add photo</string>
+    <string name="editor_change_photo">Change photo</string>
+    <string name="editor_rotate_crop">Rotate / crop photo</string>
+    <string name="editor_photos_backed_up">Photos are backed up to your account when you\'re signed in.</string>
+    <string name="editor_repeat_title">Repeat every year</string>
+    <string name="editor_repeat_subtitle">Great for birthdays and anniversaries</string>
+    <string name="editor_remind_title">Remind me</string>
+    <string name="editor_remind_subtitle_counter">Celebrate milestones: 1, 3, 7, 14, 30, 90 days and more</string>
+    <string name="editor_remind_subtitle_event">Day before, on the day, and every 100 days for past dates, at the time you pick</string>
+    <string name="editor_time_button">"⏰  %1$s"</string>
+    <string name="editor_use_default_time">Use default time</string>
+    <string name="editor_default_time_hint">Default time. Change it in Account &amp; backup.</string>
+    <string name="editor_toast_image_save_failed">Couldn\'t save that image</string>
+    <string name="editor_reminder_time_title">Reminder time</string>
+
+    <string name="hint_future_start">Future start date: counts down until you begin.</string>
+    <string name="hint_quit_day">The day you quit. Counts the days since.</string>
+    <string name="hint_habit_day">The day you started. Counts the days since.</string>
+    <string name="hint_leap_yearly">Counts down to 29 February every year (28 February in years without a leap day).</string>
+    <string name="hint_yearly">Counts down to the next %1$d %2$s, every year.</string>
+    <string name="hint_future">Future date: shows a countdown.</string>
+    <string name="hint_today">That\'s today.</string>
+    <string name="hint_past">Past date: shows how many days have passed.</string>
+
+    <string name="stats_title">Your streak</string>
+    <string name="stats_current">Current</string>
+    <string name="stats_best">Best</string>
+    <string name="stats_restarts">Restarts</string>
+    <string name="stats_start_over">Start over from today</string>
+
+    <string name="dialog_start_over_title">Start over?</string>
+    <string name="dialog_start_over_body">Your %1$s on \"%2$s\" will be kept in your best streak, and the counter restarts from today. You can undo right after.</string>
+    <string name="dialog_start_over_unsaved">\n\nYour other unsaved changes will be saved too.</string>
+    <string name="dialog_start_over_confirm">Start over</string>
+    <string name="dialog_discard_title">Discard changes?</string>
+    <string name="dialog_discard_body">Your changes to this event haven\'t been saved.</string>
+    <string name="dialog_discard_confirm">Discard</string>
+    <string name="dialog_keep_editing">Keep editing</string>
+    <string name="dialog_delete_title">Delete this event?</string>
+    <string name="dialog_delete_body">\"%1$s\" will be removed. You can undo right after.</string>
+
+    <!-- ===== Photo cropper and viewer ===== -->
+    <string name="crop_toast_read_failed">Couldn\'t read that image</string>
+    <string name="crop_title">Adjust photo</string>
+    <string name="crop_aspect_free">Free</string>
+    <string name="crop_aspect_1_1" translatable="false">1:1</string>
+    <string name="crop_aspect_4_3" translatable="false">4:3</string>
+    <string name="crop_aspect_3_4" translatable="false">3:4</string>
+    <string name="crop_aspect_16_9" translatable="false">16:9</string>
+    <string name="crop_rotate_left">↺  Rotate left</string>
+    <string name="crop_rotate_right">Rotate right  ↻</string>
+    <string name="cd_photo_being_edited">Photo being edited</string>
+    <string name="cd_full_screen_photo">Full screen photo</string>
+
+    <!-- ===== Account screen ===== -->
+    <string name="account_title">Account &amp; backup</string>
+    <string name="cd_profile_picture">Profile picture</string>
+    <string name="account_cloud_off_title">Cloud backup isn\'t set up in this build.</string>
+    <string name="account_cloud_off_body">Your habits are stored on this phone only. To turn on login and backup, add google-services.json as described in CLOUD_SETUP.md and rebuild.</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_create_title">Create an account</string>
+    <string name="account_create_button">Create account</string>
+    <string name="account_have_account">I already have an account</string>
+    <string name="account_sign_in_intro">Back up your habits and see them on all your devices. The app keeps working offline.</string>
+    <string name="account_email">Email</string>
+    <string name="account_password">Password</string>
+    <string name="account_continue_google">Continue with Google</string>
+    <string name="account_forgot_password">Forgot password?</string>
+    <string name="account_enter_email_first">Enter your email first.</string>
+    <string name="account_reset_sent">Password reset email sent. Check your inbox.</string>
+    <string name="account_verify_title">Verify your email</string>
+    <string name="account_verify_body">We sent a link to %1$s. Open it, then come back here. Check your spam folder if you can\'t find it.</string>
+    <string name="account_verify_fallback_email">your email</string>
+    <string name="account_verify_not_backed_up">Your habits stay on this phone and are not backed up until your email is confirmed.</string>
+    <string name="account_verify_not_yet">We can\'t see it confirmed yet. Open the link in the email, then try again.</string>
+    <string name="account_verify_done">I\'ve verified my email</string>
+    <string name="account_verify_sent">Verification email sent. Check your inbox.</string>
+    <string name="account_resend_email">Resend email</string>
+    <string name="account_sign_out_different">Sign out / use a different email</string>
+    <string name="account_delete_this">Delete this account</string>
+    <string name="account_change_photo">Change photo</string>
+    <string name="account_remove_photo">Remove photo</string>
+    <string name="account_photo_open_failed">Couldn\'t open that picture. Check your connection.</string>
+    <string name="account_signed_in">Signed in</string>
+    <string name="account_edit_name">Edit name</string>
+    <string name="account_syncing">Backing up…</string>
+    <string name="account_last_backup">Last backup: %1$s</string>
+    <string name="account_not_backed_up">Not backed up yet</string>
+    <string name="account_sync_failed">Sync failed. See the message above.</string>
+    <string name="account_sync_now">Sync now</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_out_note">Signing out backs up your latest changes, then removes the habits from this phone. Sign in again to get them back.</string>
+    <string name="account_delete_cloud">Delete account and cloud backup</string>
+    <string name="account_reminders_title">Reminders</string>
+    <string name="account_reminders_body">The default reminder time. Each event can also have its own time in the editor.</string>
+    <string name="account_time_button">Time: %1$s</string>
+    <string name="account_send_test">Send a test</string>
+    <string name="account_toast_notifications_blocked">Notifications are blocked. Opening settings…</string>
+    <string name="account_allow_exact_alarms">Allow on-time reminders</string>
+    <string name="account_calendar_switch">Add upcoming events to Google Calendar</string>
+    <string name="account_toast_calendar_failed">Couldn\'t use Google Calendar on this phone.</string>
+    <string name="account_toast_calendar_permission">Calendar permission is needed for this.</string>
+    <string name="account_privacy_policy">Privacy policy</string>
+    <string name="account_about_app">Day Tracker</string>
+    <string name="account_about_app_version">Day Tracker v%1$s</string>
+    <string name="account_about_text">%1$s\nMade by %2$s\n© 2026 %2$s. MIT License.</string>
+    <string name="account_name_dialog_title">Your name</string>
+    <string name="account_name_field">Name</string>
+    <string name="account_name_hint">Leave empty to use your account\'s name</string>
+    <string name="account_delete_title">Delete your account?</string>
+    <string name="account_delete_body">This permanently deletes your account and your cloud backup. The habits on this phone are kept.</string>
+    <string name="account_delete_enter_password">Enter your password to confirm it\'s you.</string>
+    <string name="account_delete_google_again">You\'ll be asked to pick your Google account again to confirm it\'s you.</string>
+
+    <!-- ===== Cloud messages (shown to the person) ===== -->
+    <string name="cloud_not_available">Cloud backup isn\'t set up in this build. Add google-services.json (see CLOUD_SETUP.md).</string>
+    <string name="cloud_google_not_set_up">Google sign-in isn\'t set up yet. Add your Web client ID (see CLOUD_SETUP.md).</string>
+    <string name="cloud_google_unexpected">Google sign-in returned something unexpected. Please try again.</string>
+    <string name="cloud_no_google_account">No Google account found on this phone. Add one in Settings, then try again.</string>
+    <string name="cloud_confirm_email_first">Confirm your email first so your latest changes can be backed up, then sign out.</string>
+    <string name="cloud_backup_failed_still_signed_in">Couldn\'t back up your latest changes, so you\'re still signed in. Check your connection and try again.</string>
+    <string name="cloud_no_email_address">This account has no email address.</string>
+    <string name="cloud_enter_password">Enter your password to continue.</string>
+    <string name="cloud_google_open_failed">Couldn\'t open Google sign-in. Please try again.</string>
+    <string name="cloud_photos_retry">Some photos couldn\'t be backed up yet. They\'ll be retried on the next sync.</string>
+    <string name="cloud_weak_password">That password is too weak. Use at least 6 characters.</string>
+    <string name="cloud_account_exists">An account with this email already exists. Try signing in, or use Continue with Google.</string>
+    <string name="cloud_recent_login">For security, please confirm it\'s you and try again.</string>
+    <string name="cloud_bad_credentials">Email or password is incorrect.</string>
+    <string name="cloud_too_many_attempts">Too many attempts. Please wait a little and try again.</string>
+    <string name="cloud_network">Couldn\'t reach the server. Check your internet connection.</string>
+    <string name="cloud_rules_refused">The cloud database refused the request. Publish the Firestore rules from CLOUD_SETUP.md.</string>
+    <string name="cloud_error_code">Cloud error (%1$s).</string>
+    <string name="cloud_method_not_enabled">This sign-in method isn\'t enabled in the Firebase console yet.</string>
+    <string name="cloud_sign_in_failed">Sign-in failed. Please try again.</string>
+    <string name="cloud_generic_error">Something went wrong. Please try again.</string>
+
+    <!-- ===== Notifications ===== -->
+    <string name="notif_channel_name">Event reminders</string>
+    <string name="notif_channel_description">Reminders for birthdays, countdowns and day milestones</string>
+    <string name="notif_test_title">⏰ Day Tracker</string>
+    <string name="notif_test_text">Reminders are working. You\'ll hear from us at your chosen time.</string>
+    <string name="reminder_missed_yesterday">Missed yesterday: %1$s</string>
+    <string name="reminder_turning">Turning %1$d today! 🎉</string>
+    <plurals name="reminder_years_today">
+        <item quantity="one">%1$d year today! 🎉</item>
+        <item quantity="other">%1$d years today! 🎉</item>
+    </plurals>
+    <string name="reminder_day_one">Day one starts today. You\'ve got this! 💪</string>
+    <string name="reminder_today">It\'s today! 🎉</string>
+    <string name="reminder_tomorrow">Happening tomorrow.</string>
+    <string name="reminder_milestone_free">%1$s free! 🎉</string>
+    <string name="reminder_milestone_strong">%1$s strong! 🎉</string>
+    <plurals name="reminder_days_since">
+        <item quantity="one">%1$d day since</item>
+        <item quantity="other">%1$d days since</item>
+    </plurals>
+    <string name="reminder_years_since">%1$s - %2$s</string>
+
+    <!-- ===== Google Calendar entry ===== -->
+    <string name="calendar_description">Added by Day Tracker</string>
+    <string name="cd_event_photo_named">Photo for %1$s</string>
+    <string name="action_view_photo">View photo</string>
+    <string name="cd_crop_area">Crop area. Drag the corners or edges to change it.</string>
+    <string name="widget_name">Next up</string>
+    <string name="widget_description">Your next event, or the one that has been running longest.</string>
+    <string name="widget_preview_title">🎂  Birthday</string>
+    <string name="widget_preview_number">12</string>
+    <string name="widget_preview_unit">days left</string>
+    <string name="widget_preview_date">Mar 3, 2027</string>
 </resources>

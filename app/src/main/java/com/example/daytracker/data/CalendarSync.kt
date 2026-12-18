@@ -1,6 +1,7 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.data
 
+import com.example.daytracker.R
 import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
@@ -121,7 +122,7 @@ object CalendarSync {
             resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, existing.id), values, null, null)
         } else {
             values.put(Events.CALENDAR_ID, calendarId)
-            values.put(Events.DESCRIPTION, "Added by Day Tracker\n$ref")
+            values.put(Events.DESCRIPTION, context.getString(R.string.calendar_description) + "\n$ref")
             if (resolver.insert(Events.CONTENT_URI, values) != null) added.add(event.syncId)
         }
     }

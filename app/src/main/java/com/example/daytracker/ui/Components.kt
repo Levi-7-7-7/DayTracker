@@ -1,6 +1,14 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+
+import com.example.daytracker.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,6 +71,10 @@ fun rememberEventBitmap(name: String, maxSide: Int): ImageBitmap? {
     return bitmap
 }
 
+/** True when the person has set the system font size well above normal; layouts then let text wrap. */
+@Composable
+fun isLargeText(): Boolean = LocalDensity.current.fontScale > 1.3f
+
 /** Large gradient card showing one event's count. Used on the home screen and as the editor preview. */
 @Composable
 fun HeroCard(
@@ -71,8 +83,11 @@ fun HeroCard(
     info: EventInfo,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val onHero = Color.White
     val photo = rememberEventBitmap(event.image, 200)
+    val viewLabel = stringResource(R.string.action_view_photo)
+    val largeText = isLargeText()
     var viewing by remember { mutableStateOf(false) }
     if (viewing) EventPhotoViewer(event.image) { viewing = false }
     Box(
@@ -85,14 +100,14 @@ fun HeroCard(
         if (photo != null) {
             Image(
                 bitmap = photo,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.cd_event_photo_named, event.title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(64.dp)
                     .clip(CircleShape)
                     .border(2.dp, onHero.copy(alpha = 0.6f), CircleShape)
-                    .clickable { viewing = true }
+                    .clickable(onClickLabel = viewLabel, role = Role.Button) { viewing = true }
             )
         }
         Column(modifier = Modifier.padding(end = if (photo != null) 76.dp else 0.dp)) {
@@ -106,20 +121,22 @@ fun HeroCard(
                 text = "${event.categoryType().emoji}  ${event.title}",
                 style = MaterialTheme.typography.titleLarge,
                 color = onHero,
-                maxLines = 1,
+                maxLines = if (largeText) 3 else 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.Bottom
+            ) {
                 Text(
-                    text = event.displayNumber(info),
+                    text = event.displayNumber(context, info),
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Bold,
                     color = onHero
                 )
-                val unit = event.displayUnit(info)
+                val unit = event.displayUnit(context, info)
                 if (unit.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = unit,
                         style = MaterialTheme.typography.titleMedium,
@@ -128,7 +145,7 @@ fun HeroCard(
                     )
                 }
             }
-            val detail = info.breakdown()
+            val detail = info.breakdown(context)
             Text(
                 text = if (detail != null) "$detail  ·  ${info.target.pretty()}" else info.target.pretty(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -139,7 +156,11 @@ fun HeroCard(
                 val next = nextMilestone(elapsed)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Next milestone: ${next.daysText()}  ·  ${(next - elapsed).daysText()} to go",
+                    text = stringResource(
+                        R.string.next_milestone,
+                        next.daysText(context),
+                        (next - elapsed).daysText(context)
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = onHero.copy(alpha = 0.8f)
                 )

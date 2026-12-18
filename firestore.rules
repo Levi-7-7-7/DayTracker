@@ -1,26 +1,78 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     // Each person can read and write only their own data
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Accounts made with email + password must confirm the email address before they can write
+    // anything (Google accounts are always confirmed). Reading and deleting stay possible so an
+    // unconfirmed account can still be removed.
+    function verified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // Document ids made by the app: a random id or a photo name without ".jpg"
+    function validId(id) {
+      return id.matches('[A-Za-z0-9-]{1,64}');
+    }
+
+    // ---- profile: a short display name and a small base64 JPEG picture ----
     match /users/{uid} {
-      // profile: a short display name and a small base64 JPEG picture
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && verified()
         && request.resource.data.keys().hasOnly(['photo', 'name', 'photoHidden'])
-        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 300000)
-        && (!('name' in request.resource.data) || request.resource.data.name.size() <= 60);
+        && (!('photo' in request.resource.data)
+            || (request.resource.data.photo is string && request.resource.data.photo.size() < 300000))
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 60))
+        && (!('photoHidden' in request.resource.data) || request.resource.data.photoHidden is bool);
+    }
+
+    // ---- events: only the fields the app writes, each with the right type and size ----
+    function validEvent(d) {
+      return d.keys().hasOnly([
+          'title', 'epochDay', 'repeatsYearly', 'note', 'category', 'reminderEnabled',
+          'reminderMinutes', 'image', 'bestStreakDays', 'resetCount', 'updatedAt', 'deleted'])
+        // events saved by older app versions have no photo field etc., so only these are required
+        && d.keys().hasAll(['title', 'epochDay', 'updatedAt', 'deleted'])
+        && d.title is string && d.title.size() <= 100
+        && d.epochDay is int && d.epochDay >= -1000000 && d.epochDay <= 3000000
+        && d.updatedAt is int && d.updatedAt >= 0
+        && d.deleted is bool
+        && (!('repeatsYearly' in d) || d.repeatsYearly is bool)
+        && (!('note' in d) || (d.note is string && d.note.size() <= 500))
+        && (!('category' in d) || (d.category is string && d.category.size() <= 30))
+        && (!('reminderEnabled' in d) || d.reminderEnabled is bool)
+        && (!('reminderMinutes' in d)
+            || (d.reminderMinutes is int && d.reminderMinutes >= -1 && d.reminderMinutes <= 1439))
+        // the name of a photo file ("<id>.jpg"), or empty for none
+        && (!('image' in d)
+            || (d.image is string && (d.image == '' || d.image.matches('[A-Za-z0-9-]{1,64}\\.jpg'))))
+        && (!('bestStreakDays' in d)
+            || (d.bestStreakDays is int && d.bestStreakDays >= 0 && d.bestStreakDays <= 3000000))
+        && (!('resetCount' in d)
+            || (d.resetCount is int && d.resetCount >= 0 && d.resetCount <= 1000000));
     }
     match /users/{uid}/events/{eventId} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && verified()
+        && validId(eventId)
+        && validEvent(request.resource.data);
     }
-    // Event photos: one small base64 JPEG per photo (kept apart from the event so listing events stays light)
+
+    // ---- event photos: one small base64 JPEG per photo (kept apart from the event so listing events stays light) ----
     match /users/{uid}/photos/{photoId} {
-      allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && verified()
+        && validId(photoId)
         && request.resource.data.keys().hasOnly(['data'])
         && request.resource.data.data is string
         && request.resource.data.data.size() < 850000;
     }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -22,10 +22,10 @@ object Notifier {
     fun createChannel(context: Context) {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Event reminders",
+            context.getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Reminders for birthdays, countdowns and day milestones"
+            description = context.getString(R.string.notif_channel_description)
         }
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(channel)
@@ -46,7 +46,13 @@ object Notifier {
 
     /** A sample notification so the person can check that reminders reach them. */
     fun showTest(context: Context) =
-        post(context, TEST_ID, "⏰ Day Tracker", "Reminders are working. You'll hear from us at your chosen time.", null)
+        post(
+            context,
+            TEST_ID,
+            context.getString(R.string.notif_test_title),
+            context.getString(R.string.notif_test_text),
+            null
+        )
 
     @SuppressLint("MissingPermission")
     private fun post(context: Context, id: Int, title: String, text: String, eventId: Long?) {

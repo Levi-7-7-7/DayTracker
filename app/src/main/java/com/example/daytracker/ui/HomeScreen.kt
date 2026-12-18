@@ -1,5 +1,12 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.daytracker.ui
+
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.remember
@@ -84,7 +91,7 @@ fun HomeScreen(
             ExtendedFloatingActionButton(
                 onClick = onAdd,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("New event") },
+                text = { Text(stringResource(R.string.new_event)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
@@ -110,7 +117,7 @@ fun HomeScreen(
                 if (state.loaded && state.visible.isEmpty()) {
                     item {
                         Text(
-                            text = "Nothing in this list yet.",
+                            text = stringResource(R.string.home_nothing_in_list),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 24.dp)
@@ -123,7 +130,7 @@ fun HomeScreen(
             }
             item {
                 Text(
-                    text = "Made by ${stringResource(R.string.developer_name)}",
+                    text = stringResource(R.string.made_by, stringResource(R.string.developer_name)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -149,17 +156,17 @@ private fun NotificationBanner(onFix: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Reminders are turned off",
+                text = stringResource(R.string.notif_banner_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Text(
-                text = "Notifications are blocked for Day Tracker, so your reminders can't reach you.",
+                text = stringResource(R.string.notif_banner_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
-            Button(onClick = onFix) { Text("Open notification settings") }
+            Button(onClick = onFix) { Text(stringResource(R.string.notif_banner_button)) }
         }
     }
 }
@@ -173,12 +180,13 @@ private fun Header(state: HomeState, onAccount: () -> Unit) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Day Tracker",
+                    text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = "Every day counts",
+                    text = stringResource(R.string.home_tagline),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -187,15 +195,15 @@ private fun Header(state: HomeState, onAccount: () -> Unit) {
             val account by cloud.user.collectAsStateWithLifecycle()
             if (account != null) AccountAvatar(cloud, 36.dp, onNoPhoto = onAccount)
             IconButton(onClick = onAccount) {
-                Icon(Icons.Filled.Settings, contentDescription = "Account and backup")
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_account_backup))
             }
         }
 
         val next = state.all.firstOrNull { it.isUpcoming }
         val longest = state.all.filter { !it.isUpcoming }.maxByOrNull { -it.info.days }
         when {
-            next != null -> HeroCard("NEXT UP", next.event, next.info)
-            longest != null -> HeroCard("LONGEST RUNNING", longest.event, longest.info)
+            next != null -> HeroCard(stringResource(R.string.hero_next_up), next.event, next.info)
+            longest != null -> HeroCard(stringResource(R.string.hero_longest_running), longest.event, longest.info)
             else -> Unit
         }
     }
@@ -204,7 +212,10 @@ private fun Header(state: HomeState, onAccount: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterRow(state: HomeState, onFilter: (Filter) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Filter.entries.forEach { filter ->
             val count = when (filter) {
                 Filter.ALL -> state.all.size
@@ -214,7 +225,7 @@ private fun FilterRow(state: HomeState, onFilter: (Filter) -> Unit) {
             FilterChip(
                 selected = state.filter == filter,
                 onClick = { onFilter(filter) },
-                label = { Text("${filter.label} $count") }
+                label = { Text(stringResource(R.string.filter_chip_label, stringResource(filter.labelRes), count)) }
             )
         }
     }
@@ -224,6 +235,9 @@ private fun FilterRow(state: HomeState, onFilter: (Filter) -> Unit) {
 private fun EventCard(ui: EventUi, onClick: () -> Unit) {
     val event = ui.event
     val info = ui.info
+    val context = LocalContext.current
+    val largeText = isLargeText()
+    val viewLabel = stringResource(R.string.action_view_photo)
     val numberColor = when {
         info.days == 0L -> MaterialTheme.colorScheme.tertiary
         info.isUpcoming -> MaterialTheme.colorScheme.secondary
@@ -251,18 +265,28 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
                     .size(52.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                    .then(if (photo != null) Modifier.clickable { viewing = true } else Modifier),
+                    .then(
+                        if (photo != null) {
+                            Modifier.clickable(onClickLabel = viewLabel, role = Role.Button) { viewing = true }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (photo != null) {
                     Image(
                         bitmap = photo,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.cd_event_photo_named, event.title),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Text(text = event.categoryType().emoji, fontSize = 24.sp)
+                    Text(
+                        text = event.categoryType().emoji,
+                        fontSize = 24.sp,
+                        modifier = Modifier.clearAndSetSemantics { }
+                    )
                 }
             }
 
@@ -271,26 +295,30 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
                     text = event.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = if (largeText) 3 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 val isCounter = event.isRunningCounter(info)
                 Text(
                     text = if (isCounter) {
-                        "Since ${event.date.pretty()}"
+                        stringResource(R.string.card_since_date, event.date.pretty())
                     } else {
-                        listOfNotNull(event.yearsText(info), event.date.pretty()).joinToString(" · ")
+                        listOfNotNull(event.yearsText(context, info), event.date.pretty()).joinToString(" · ")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (largeText) 3 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 // For counters, also mention an earlier run that was longer than the current one
                 val best = event.bestStreak(info)
                 val detail = listOfNotNull(
-                    info.breakdown(),
-                    if (isCounter && best > event.elapsedDays(info)) "Best $best d" else null
+                    info.breakdown(context),
+                    if (isCounter && best > event.elapsedDays(info)) {
+                        context.getString(R.string.card_best_days, best.toInt())
+                    } else {
+                        null
+                    }
                 ).joinToString(" · ").ifEmpty { null }
                 if (detail != null) {
                     Text(
@@ -303,12 +331,12 @@ private fun EventCard(ui: EventUi, onClick: () -> Unit) {
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = event.displayNumber(info),
+                    text = event.displayNumber(context, info),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = numberColor
                 )
-                val unit = event.displayUnit(info)
+                val unit = event.displayUnit(context, info)
                 if (unit.isNotEmpty()) {
                     Text(
                         text = unit,
@@ -329,21 +357,21 @@ private fun EmptyState(onAdd: () -> Unit) {
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "⏳", fontSize = 56.sp)
+        Text(text = "⏳", fontSize = 56.sp, modifier = Modifier.clearAndSetSemantics { })
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Nothing tracked yet",
+            text = stringResource(R.string.empty_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Add a birthday to count down to,\nor start a habit or quit counter to see\nhow many days it has been.",
+            text = stringResource(R.string.empty_body),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onAdd) { Text("Add your first event") }
+        Button(onClick = onAdd) { Text(stringResource(R.string.empty_button)) }
     }
 }

@@ -1,6 +1,8 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
 package com.example.daytracker.util
 
+import com.example.daytracker.R
+import android.content.Context
 import com.example.daytracker.data.Category
 import com.example.daytracker.data.Event
 import com.example.daytracker.data.categoryType
@@ -53,35 +55,37 @@ fun Event.computeInfo(today: LocalDate = LocalDate.now()): EventInfo {
     return EventInfo(target, days, years)
 }
 
-fun EventInfo.bigNumber(): String = if (days == 0L) "Today" else abs(days).toString()
+/** Counts for plural strings: a Long day count as the Int that [android.content.res.Resources] expects. */
+private fun Long.asQuantity(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
-fun EventInfo.unitLabel(): String = when {
+fun EventInfo.bigNumber(context: Context): String =
+    if (days == 0L) context.getString(R.string.today_big) else abs(days).toString()
+
+fun EventInfo.unitLabel(context: Context): String = when {
     days == 0L -> ""
-    days == 1L -> "day left"
-    days > 1L -> "days left"
-    days == -1L -> "day since"
-    else -> "days since"
+    days > 0L -> context.resources.getQuantityString(R.plurals.unit_days_left, days.asQuantity())
+    else -> context.resources.getQuantityString(R.plurals.unit_days_since, (-days).asQuantity())
 }
 
 /** "1 yr 2 mo 5 d" for spans of a month or more, otherwise null. */
-fun EventInfo.breakdown(today: LocalDate = LocalDate.now()): String? {
+fun EventInfo.breakdown(context: Context, today: LocalDate = LocalDate.now()): String? {
     val (from, to) = if (days >= 0) today to target else target to today
     val p = Period.between(from, to)
     if (p.years == 0 && p.months == 0) return null
     return buildList {
-        if (p.years > 0) add("${p.years} yr")
-        if (p.months > 0) add("${p.months} mo")
-        if (p.days > 0) add("${p.days} d")
+        if (p.years > 0) add(context.getString(R.string.breakdown_years, p.years))
+        if (p.months > 0) add(context.getString(R.string.breakdown_months, p.months))
+        if (p.days > 0) add(context.getString(R.string.breakdown_days, p.days))
     }.joinToString(" ")
 }
 
 /** "Turning 27" for birthdays, "5 years" for other yearly events. */
-fun Event.yearsText(info: EventInfo): String? {
+fun Event.yearsText(context: Context, info: EventInfo): String? {
     if (!repeatsYearly || info.years <= 0) return null
     return if (categoryType() == Category.BIRTHDAY) {
-        "Turning ${info.years}"
+        context.getString(R.string.turning_age, info.years)
     } else {
-        "${info.years} year${if (info.years == 1) "" else "s"}"
+        context.resources.getQuantityString(R.plurals.years_count, info.years, info.years)
     }
 }
 
@@ -96,7 +100,8 @@ fun LocalDate.pretty(): String = format(PRETTY)
 private val MILESTONES = listOf(1L, 3L, 7L, 14L, 21L, 30L, 60L, 90L, 120L, 180L, 270L, 365L)
 
 /** "1 day" / "12 days". */
-fun Long.daysText(): String = if (this == 1L) "1 day" else "$this days"
+fun Long.daysText(context: Context): String =
+    context.resources.getQuantityString(R.plurals.days_count, asQuantity(), asQuantity())
 
 /** A habit/quit counter whose start date is today or earlier, so it is actively counting up. */
 fun Event.isRunningCounter(info: EventInfo): Boolean =
@@ -109,14 +114,14 @@ fun Event.elapsedDays(info: EventInfo): Long = (-info.days).coerceAtLeast(0)
 fun Event.bestStreak(info: EventInfo): Long = maxOf(bestStreakDays, elapsedDays(info))
 
 /** Number shown on cards: the plain day count for running counters, otherwise the usual value. */
-fun Event.displayNumber(info: EventInfo): String =
-    if (isRunningCounter(info)) elapsedDays(info).toString() else info.bigNumber()
+fun Event.displayNumber(context: Context, info: EventInfo): String =
+    if (isRunningCounter(info)) elapsedDays(info).toString() else info.bigNumber(context)
 
 /** "days free" for quits, "days strong" for new habits, otherwise the usual label. */
-fun Event.displayUnit(info: EventInfo): String {
-    if (!isRunningCounter(info)) return info.unitLabel()
-    val word = if (elapsedDays(info) == 1L) "day" else "days"
-    return if (categoryType() == Category.QUIT) "$word free" else "$word strong"
+fun Event.displayUnit(context: Context, info: EventInfo): String {
+    if (!isRunningCounter(info)) return info.unitLabel(context)
+    val plural = if (categoryType() == Category.QUIT) R.plurals.unit_days_free else R.plurals.unit_days_strong
+    return context.resources.getQuantityString(plural, elapsedDays(info).asQuantity())
 }
 
 /** Next goal to aim for: 1, 3, 7, 14, 21, 30, 60, 90, 120, 180, 270, 365, then every year. */

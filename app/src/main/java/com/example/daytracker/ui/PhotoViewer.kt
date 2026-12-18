@@ -1,5 +1,7 @@
 package com.example.daytracker.ui
 
+import com.example.daytracker.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -75,7 +77,7 @@ fun PhotoViewerDialog(bitmap: ImageBitmap, onClose: () -> Unit) {
         ) {
             Image(
                 bitmap = bitmap,
-                contentDescription = "Full screen photo",
+                contentDescription = stringResource(R.string.cd_full_screen_photo),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()

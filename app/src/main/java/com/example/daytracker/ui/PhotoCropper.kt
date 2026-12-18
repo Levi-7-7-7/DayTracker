@@ -1,6 +1,13 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+
+import com.example.daytracker.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.net.Uri
@@ -65,9 +72,10 @@ import kotlinx.coroutines.withContext
 /**
  * Full-screen editor shown after a photo is picked: rotate it, drag the frame to crop, and pick
  * a shape (free, 1:1, 4:3, 3:4, 16:9). Calls [onDone] with the finished picture.
+ * With [squareOnly] (profile pictures) the frame is locked to 1:1 and the shapes are hidden.
  */
 @Composable
-fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
+fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit, squareOnly: Boolean = false) {
     val context = LocalContext.current
     var bitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(uri) { mutableStateOf(false) }
@@ -78,7 +86,7 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
     }
     LaunchedEffect(failed) {
         if (failed) {
-            Toast.makeText(context, "Couldn't read that image", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.crop_toast_read_failed), Toast.LENGTH_SHORT).show()
             onCancel()
         }
     }
@@ -94,26 +102,29 @@ fun PhotoCropDialog(uri: Uri, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
                     CircularProgressIndicator()
                 }
             } else {
-                CropContent(loaded, onCancel, onDone)
+                CropContent(loaded, squareOnly, onCancel, onDone)
             }
         }
     }
 }
 
-private val ASPECTS: List<Pair<String, Float?>> = listOf(
-    "Free" to null,
-    "1:1" to 1f,
-    "4:3" to 4f / 3f,
-    "3:4" to 3f / 4f,
-    "16:9" to 16f / 9f
+private val ASPECTS: List<Pair<Int, Float?>> = listOf(
+    R.string.crop_aspect_free to null,
+    R.string.crop_aspect_1_1 to 1f,
+    R.string.crop_aspect_4_3 to 4f / 3f,
+    R.string.crop_aspect_3_4 to 3f / 4f,
+    R.string.crop_aspect_16_9 to 16f / 9f
 )
 
 @Composable
-private fun CropContent(initial: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
+private fun CropContent(initial: Bitmap, squareOnly: Boolean, onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
     var bmp by remember(initial) { mutableStateOf(initial) }
-    var aspect by remember(initial) { mutableStateOf<Float?>(null) }
+    var aspect by remember(initial) { mutableStateOf<Float?>(if (squareOnly) 1f else null) }
     var crop by remember(initial) {
-        mutableStateOf(fullCrop(initial.width.toFloat(), initial.height.toFloat()))
+        mutableStateOf(
+            if (squareOnly) initialCrop(initial.width.toFloat(), initial.height.toFloat(), 1f)
+            else fullCrop(initial.width.toFloat(), initial.height.toFloat())
+        )
     }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var busy by remember { mutableStateOf(false) }
@@ -144,8 +155,8 @@ private fun CropContent(initial: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            TextButton(onClick = onCancel, enabled = !busy) { Text("Cancel", color = Color.White) }
-            Text("Adjust photo", color = Color.White)
+            TextButton(onClick = onCancel, enabled = !busy) { Text(stringResource(R.string.action_cancel), color = Color.White) }
+            Text(stringResource(R.string.crop_title), color = Color.White)
             Button(
                 onClick = {
                     busy = true
@@ -156,7 +167,7 @@ private fun CropContent(initial: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) 
                     }
                 },
                 enabled = !busy
-            ) { Text("Done") }
+            ) { Text(stringResource(R.string.action_done)) }
         }
 
         Box(
@@ -168,13 +179,15 @@ private fun CropContent(initial: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) 
         ) {
             Image(
                 bitmap = imageBitmap,
-                contentDescription = "Photo being edited",
+                contentDescription = stringResource(R.string.cd_photo_being_edited),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+            val cropAreaLabel = stringResource(R.string.cd_crop_area)
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .semantics { contentDescription = cropAreaLabel }
                     .pointerInput(bmp, viewSize, aspect) {
                         var handle: CropHandle? = null
                         detectDragGestures(
@@ -228,30 +241,30 @@ private fun CropContent(initial: Bitmap, onCancel: () -> Unit, onDone: (Bitmap) 
             }
         }
 
-        Row(
+        if (!squareOnly) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ASPECTS.forEach { (label, ratio) ->
+            ASPECTS.forEach { (labelRes, ratio) ->
                 FilterChip(
                     selected = aspect == ratio,
                     onClick = {
                         aspect = ratio
                         crop = crop.withAspect(ratio, bw, bh)
                     },
-                    label = { Text(label) }
+                    label = { Text(stringResource(labelRes)) }
                 )
             }
         }
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
         ) {
-            OutlinedButton(onClick = { rotate(-90f) }, enabled = !busy) { Text("↺  Rotate left") }
-            OutlinedButton(onClick = { rotate(90f) }, enabled = !busy) { Text("Rotate right  ↻") }
+            OutlinedButton(onClick = { rotate(-90f) }, enabled = !busy) { Text(stringResource(R.string.crop_rotate_left)) }
+            OutlinedButton(onClick = { rotate(90f) }, enabled = !busy) { Text(stringResource(R.string.crop_rotate_right)) }
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.daytracker.R
 import com.example.daytracker.data.AppDatabase
+import com.example.daytracker.data.GooglePhotoCache
 import com.example.daytracker.data.ImageStore
 import com.example.daytracker.reminder.ReminderScheduler
 import com.google.android.gms.tasks.Task
@@ -20,6 +21,8 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -63,7 +66,14 @@ import java.io.File
 import java.io.IOException
 
 /** The signed-in person, reduced to what the UI needs. */
-data class AccountUser(val uid: String, val email: String?, val name: String?, val photoUrl: String?)
+data class AccountUser(
+    val uid: String,
+    val email: String?,
+    val name: String?,
+    val photoUrl: String?,
+    /** An email + password account whose email address isn't confirmed yet: no backup until it is. */
+    val needsVerification: Boolean = false
+)
 
 data class SyncState(
     val syncing: Boolean = false,
@@ -72,7 +82,8 @@ data class SyncState(
     val error: String? = null
 )
 
-private class RecentLoginNeeded : Exception()
+/** How the signed-in person proves who they are again before a sensitive action. */
+enum class ReauthMethod { PASSWORD, GOOGLE }
 
 /**
  * Login (email + password, Google) and cloud backup.
@@ -110,16 +121,12 @@ class CloudRepository private constructor(private val appContext: Context) {
         }
     }
 
-    val user: StateFlow<AccountUser?> =
-        if (available) {
-            callbackFlow {
-                val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.toAccountUser()) }
-                auth.addAuthStateListener(listener)
-                awaitClose { auth.removeAuthStateListener(listener) }
-            }.stateIn(scope, SharingStarted.Eagerly, auth.currentUser?.toAccountUser())
-        } else {
-            MutableStateFlow<AccountUser?>(null)
-        }
+    private val _user = MutableStateFlow<AccountUser?>(
+        if (available) FirebaseAuth.getInstance().currentUser?.toAccountUser() else null
+    )
+
+    /** The signed-in person. Also updated when their email gets confirmed (see [refreshVerification]). */
+    val user: StateFlow<AccountUser?> = _user.asStateFlow()
 
     private val _sync = MutableStateFlow(SyncState(lastSyncMillis = prefs.getLong(KEY_LAST_SYNC, 0L)))
     val sync: StateFlow<SyncState> = _sync.asStateFlow()
@@ -150,7 +157,10 @@ class CloudRepository private constructor(private val appContext: Context) {
                 _photo.value = it?.let { u -> readLocalPhoto(u.uid) }
                 _name.value = it?.let { u -> prefs.getString(KEY_NAME + u.uid, null) }
                 _hidden.value = it?.let { u -> prefs.getBoolean(KEY_HIDDEN + u.uid, false) } ?: false
-                if (it != null) syncNow()
+                if (it != null) {
+                    // An unconfirmed email may have been confirmed since (e.g. on another device)
+                    if (it.needsVerification) refreshVerification() else syncNow()
+                }
             }
         }
         // ...and shortly after local edits; a burst of edits becomes a single sync
@@ -160,7 +170,10 @@ class CloudRepository private constructor(private val appContext: Context) {
     }
 
     init {
-        if (available) startBackgroundSync()
+        if (available) {
+            auth.addAuthStateListener { _user.value = it.currentUser?.toAccountUser() }
+            startBackgroundSync()
+        }
     }
 
     /** Call after any local change. Does nothing when signed out. */
@@ -177,7 +190,40 @@ class CloudRepository private constructor(private val appContext: Context) {
     }
 
     suspend fun signUpWithEmail(email: String, password: String): String? = attempt {
-        auth.createUserWithEmailAndPassword(email, password).await()
+        val created = auth.createUserWithEmailAndPassword(email, password).await()
+        // The account exists now; if the email can't be sent, "Resend email" is on the next screen
+        try {
+            created.user?.sendEmailVerification()?.awaitWithTimeout()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Sends the confirmation email again. */
+    suspend fun resendVerification(): String? = attempt {
+        auth.currentUser?.sendEmailVerification()?.awaitWithTimeout()
+    }
+
+    /**
+     * Asks Firebase whether the email has been confirmed since. If so, refreshes the sign-in
+     * (the server rules check a claim inside it) and lets the app carry on. Returns true if confirmed.
+     */
+    suspend fun refreshVerification(): Boolean {
+        if (!available) return false
+        return try {
+            val current = auth.currentUser ?: return false
+            current.reload().awaitWithTimeout()
+            val fresh = auth.currentUser ?: return false
+            if (fresh.needsVerification()) return false
+            fresh.getIdToken(true).awaitWithTimeout()
+            _user.value = fresh.toAccountUser()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun sendPasswordReset(email: String): String? = attempt {
@@ -186,35 +232,52 @@ class CloudRepository private constructor(private val appContext: Context) {
 
     /** Needs an Activity context because Google shows its account picker on top of it. */
     suspend fun signInWithGoogle(activityContext: Context): String? {
-        if (!available) return NOT_AVAILABLE
-        val clientId = webClientId()
-            ?: return "Google sign-in isn't set up yet. Add your Web client ID (see CLOUD_SETUP.md)."
+        if (!available) return appContext.getString(R.string.cloud_not_available)
+        if (webClientId() == null) {
+            return appContext.getString(R.string.cloud_google_not_set_up)
+        }
         return try {
-            val option = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(clientId)
-                .build()
-            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            val credential = CredentialManager.create(activityContext)
-                .getCredential(activityContext, request)
-                .credential
-            if (credential is CustomCredential &&
-                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-            ) {
-                val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                null
-            } else {
-                "Google sign-in returned something unexpected. Please try again."
-            }
+            auth.signInWithCredential(googleAuthCredential(activityContext)).await()
+            null
         } catch (_: GetCredentialCancellationException) {
             null // the person closed the account picker: not an error
         } catch (_: NoCredentialException) {
-            "No Google account found on this phone. Add one in Settings, then try again."
+            appContext.getString(R.string.cloud_no_google_account)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             friendly(e)
+        }
+    }
+
+    /** Shows Google's account picker and returns the Firebase credential for the chosen account. */
+    private suspend fun googleAuthCredential(activityContext: Context): AuthCredential {
+        val clientId = webClientId()
+            ?: throw IllegalStateException(appContext.getString(R.string.cloud_google_not_set_up))
+        val option = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(clientId)
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val credential = CredentialManager.create(activityContext)
+            .getCredential(activityContext, request)
+            .credential
+        if (credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            return GoogleAuthProvider.getCredential(idToken, null)
+        }
+        throw IllegalStateException(appContext.getString(R.string.cloud_google_unexpected))
+    }
+
+    /** How this person signs in, so the app knows what to ask for before deleting the account. */
+    fun reauthMethod(): ReauthMethod? {
+        val ids = auth.currentUser?.providerData?.map { it.providerId }.orEmpty()
+        return when {
+            "password" in ids -> ReauthMethod.PASSWORD
+            "google.com" in ids -> ReauthMethod.GOOGLE
+            else -> null
         }
     }
 
@@ -225,9 +288,21 @@ class CloudRepository private constructor(private val appContext: Context) {
      */
     suspend fun signOut(): String? {
         if (!available || auth.currentUser == null) return null
+        if (auth.currentUser?.needsVerification() == true) {
+            if (prefs.getLong(KEY_LAST_SYNC, 0L) > 0L) {
+                // An older account that was backed up before confirmation existed: its habits
+                // must not stay on the phone, but they can't be backed up until it is confirmed
+                return appContext.getString(R.string.cloud_confirm_email_first)
+            }
+            // Nothing was ever backed up for this account, so the habits on the phone stay
+            val uid = auth.currentUser?.uid
+            return attempt {
+                auth.signOut()
+                forgetSyncState(uid)
+            }
+        }
         if (!syncNow()) {
-            return "Couldn't back up your latest changes, so you're still signed in. " +
-                "Check your connection and try again."
+            return appContext.getString(R.string.cloud_backup_failed_still_signed_in)
         }
         val uid = auth.currentUser?.uid
         return attempt {
@@ -239,34 +314,62 @@ class CloudRepository private constructor(private val appContext: Context) {
         }
     }
 
-    /** Deletes the cloud backup and the account. Habits on this phone are kept. */
-    suspend fun deleteAccount(): String? = attempt {
-        val current = auth.currentUser ?: return@attempt
+    /**
+     * Deletes the cloud backup and the account. Habits on this phone are kept.
+     *
+     * Firebase only deletes an account soon after signing in, so the person confirms who they
+     * are again here (password, or Google's account picker via [activityContext]) before
+     * anything is removed. That way the cloud data is never deleted and the account left behind.
+     */
+    suspend fun deleteAccount(password: String? = null, activityContext: Context? = null): String? {
+        if (!available) return appContext.getString(R.string.cloud_not_available)
+        return try {
+            val current = auth.currentUser ?: return null
+            reauthenticate(current, password, activityContext)
 
-        // Firebase only allows deleting an account soon after signing in. Check first so we
-        // never delete the cloud data and then fail to delete the account.
-        val authTime = current.getIdToken(false).await().authTimestamp
-        val authMillis = if (authTime < 10_000_000_000L) authTime * 1_000 else authTime
-        if (System.currentTimeMillis() - authMillis > RECENT_LOGIN_MS) throw RecentLoginNeeded()
+            val col = events(current.uid)
+            val docs = col.get(Source.SERVER).awaitWithTimeout().documents
+            docs.chunked(BATCH_SIZE).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().awaitWithTimeout()
+            }
+            val photoDocs = db.collection("users").document(current.uid).collection("photos")
+                .get(Source.SERVER).awaitWithTimeout().documents
+            photoDocs.chunked(BATCH_SIZE).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().awaitWithTimeout()
+            }
+            profileDoc(current.uid).delete().awaitWithTimeout()
+            current.delete().awaitWithTimeout()
+            clearGoogleCredentialState()
+            forgetSyncState(current.uid)
+            null
+        } catch (_: GetCredentialCancellationException) {
+            null // the person closed the account picker: nothing was deleted
+        } catch (_: NoCredentialException) {
+            appContext.getString(R.string.cloud_no_google_account)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            friendly(e)
+        }
+    }
 
-        val col = events(current.uid)
-        val docs = col.get(Source.SERVER).awaitWithTimeout().documents
-        docs.chunked(BATCH_SIZE).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(it.reference) }
-            batch.commit().awaitWithTimeout()
+    private suspend fun reauthenticate(user: FirebaseUser, password: String?, activityContext: Context?) {
+        val credential = when (reauthMethod()) {
+            ReauthMethod.PASSWORD -> {
+                val email = user.email ?: throw IllegalStateException(appContext.getString(R.string.cloud_no_email_address))
+                if (password.isNullOrEmpty()) throw IllegalStateException(appContext.getString(R.string.cloud_enter_password))
+                EmailAuthProvider.getCredential(email, password)
+            }
+            ReauthMethod.GOOGLE -> googleAuthCredential(
+                activityContext ?: throw IllegalStateException(appContext.getString(R.string.cloud_google_open_failed))
+            )
+            null -> return
         }
-        val photoDocs = db.collection("users").document(current.uid).collection("photos")
-            .get(Source.SERVER).awaitWithTimeout().documents
-        photoDocs.chunked(BATCH_SIZE).forEach { chunk ->
-            val batch = db.batch()
-            chunk.forEach { batch.delete(it.reference) }
-            batch.commit().awaitWithTimeout()
-        }
-        profileDoc(current.uid).delete().awaitWithTimeout()
-        current.delete().awaitWithTimeout()
-        clearGoogleCredentialState()
-        forgetSyncState(current.uid)
+        user.reauthenticate(credential).awaitWithTimeout()
     }
 
     // ------------------------------------------------------------------- sync
@@ -275,7 +378,10 @@ class CloudRepository private constructor(private val appContext: Context) {
     suspend fun syncNow(): Boolean = syncMutex.withLock { runSync() }
 
     private suspend fun runSync(): Boolean {
-        val uid = auth.currentUser?.uid ?: return false
+        val current = auth.currentUser ?: return false
+        // Nothing is backed up until the email address is confirmed (the server rules require it too)
+        if (current.needsVerification()) return false
+        val uid = current.uid
         _sync.update { it.copy(syncing = true, error = null) }
         return try {
             val col = events(uid)
@@ -318,6 +424,13 @@ class CloudRepository private constructor(private val appContext: Context) {
                 batch.commit().awaitWithTimeout()
             }
 
+            // Old deletion markers: every device has had time to see them
+            plan.purgeRemote.chunked(BATCH_SIZE).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(col.document(it.syncId)) }
+                batch.commit().awaitWithTimeout()
+            }
+
             pullProfile(uid)
 
             val now = System.currentTimeMillis()
@@ -330,7 +443,7 @@ class CloudRepository private constructor(private val appContext: Context) {
                 _sync.value = SyncState(
                     syncing = false,
                     lastSyncMillis = now,
-                    error = "Some photos couldn't be backed up yet. They'll be retried on the next sync."
+                    error = appContext.getString(R.string.cloud_photos_retry)
                 )
                 false
             }
@@ -538,6 +651,7 @@ class CloudRepository private constructor(private val appContext: Context) {
             prefs.edit().remove(KEY_NAME + it).remove(KEY_HIDDEN + it)
                 .remove(KEY_UPLOADED + it).remove(KEY_PENDING_DELETE + it).apply()
         }
+        GooglePhotoCache.clear(appContext)
         _photo.value = null
         _name.value = null
         _hidden.value = false
@@ -557,7 +671,7 @@ class CloudRepository private constructor(private val appContext: Context) {
 
     /** Runs [block] and turns any failure into a message for the person. */
     private suspend fun attempt(block: suspend () -> Unit): String? {
-        if (!available) return NOT_AVAILABLE
+        if (!available) return appContext.getString(R.string.cloud_not_available)
         return try {
             block()
             null
@@ -585,40 +699,38 @@ class CloudRepository private constructor(private val appContext: Context) {
         return if (generated != 0) appContext.getString(generated).ifBlank { null } else null
     }
 
-    private fun FirebaseUser.toAccountUser() = AccountUser(uid, email, displayName, photoUrl?.toString())
+    private fun FirebaseUser.needsVerification(): Boolean =
+        !isEmailVerified && providerData.any { it.providerId == "password" }
 
-    private fun friendly(e: Exception): String = when (e) {
-        is FirebaseAuthWeakPasswordException ->
-            "That password is too weak. Use at least 6 characters."
-        is FirebaseAuthUserCollisionException ->
-            "An account with this email already exists. Try signing in, or use Continue with Google."
-        is FirebaseAuthRecentLoginRequiredException, is RecentLoginNeeded ->
-            "For security, please sign out, sign in again, and then delete your account."
-        is FirebaseAuthInvalidCredentialsException, is FirebaseAuthInvalidUserException ->
-            "Email or password is incorrect."
-        is FirebaseTooManyRequestsException ->
-            "Too many attempts. Please wait a little and try again."
-        is FirebaseNetworkException, is IOException ->
-            "Couldn't reach the server. Check your internet connection."
-        is FirebaseFirestoreException -> when (e.code) {
-            FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "The cloud database refused the request. Publish the Firestore rules from CLOUD_SETUP.md."
-            FirebaseFirestoreException.Code.UNAVAILABLE ->
-                "Couldn't reach the server. Check your internet connection."
-            else -> "Cloud error (${e.code.name.lowercase()})."
-        }
-        is FirebaseAuthException ->
-            if (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") {
-                "This sign-in method isn't enabled in the Firebase console yet."
-            } else {
-                e.localizedMessage ?: "Sign-in failed. Please try again."
+    private fun FirebaseUser.toAccountUser() =
+        AccountUser(uid, email, displayName, photoUrl?.toString(), needsVerification())
+
+    private fun friendly(e: Exception): String {
+        val res = appContext
+        return when (e) {
+            is FirebaseAuthWeakPasswordException -> res.getString(R.string.cloud_weak_password)
+            is FirebaseAuthUserCollisionException -> res.getString(R.string.cloud_account_exists)
+            is FirebaseAuthRecentLoginRequiredException -> res.getString(R.string.cloud_recent_login)
+            is FirebaseAuthInvalidCredentialsException, is FirebaseAuthInvalidUserException ->
+                res.getString(R.string.cloud_bad_credentials)
+            is FirebaseTooManyRequestsException -> res.getString(R.string.cloud_too_many_attempts)
+            is FirebaseNetworkException, is IOException -> res.getString(R.string.cloud_network)
+            is FirebaseFirestoreException -> when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED -> res.getString(R.string.cloud_rules_refused)
+                FirebaseFirestoreException.Code.UNAVAILABLE -> res.getString(R.string.cloud_network)
+                else -> res.getString(R.string.cloud_error_code, e.code.name.lowercase())
             }
-        else -> e.localizedMessage ?: "Something went wrong. Please try again."
+            is FirebaseAuthException ->
+                if (e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") {
+                    res.getString(R.string.cloud_method_not_enabled)
+                } else {
+                    e.localizedMessage ?: res.getString(R.string.cloud_sign_in_failed)
+                }
+            else -> e.localizedMessage ?: res.getString(R.string.cloud_generic_error)
+        }
     }
 
     companion object {
-        private const val NOT_AVAILABLE =
-            "Cloud backup isn't set up in this build. Add google-services.json (see CLOUD_SETUP.md)."
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_NAME = "name_"
         private const val KEY_HIDDEN = "photo_hidden_"
@@ -627,7 +739,6 @@ class CloudRepository private constructor(private val appContext: Context) {
         private const val MAX_NAME = 40
         private const val BATCH_SIZE = 400          // Firestore allows 500 writes per batch
         private const val TIMEOUT_MS = 20_000L
-        private const val RECENT_LOGIN_MS = 4 * 60_000L
 
         @Volatile
         private var instance: CloudRepository? = null

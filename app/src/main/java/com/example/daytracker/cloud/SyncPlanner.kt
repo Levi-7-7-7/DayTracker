@@ -18,9 +18,18 @@ data class SyncPlan(
     val updateLocal: List<Event>,
     /** Local events that are new or newer: upload them. */
     val push: List<Event>,
-    /** Local deleted rows the cloud never had: nothing to sync, just remove them. */
-    val purgeLocal: List<Event>
+    /** Local deleted rows the cloud never had (or no longer has): nothing to sync, just remove them. */
+    val purgeLocal: List<Event>,
+    /** Old deletion markers in the cloud: every device has had time to see them, so delete them. */
+    val purgeRemote: List<Event> = emptyList()
 )
+
+/**
+ * How long a deletion marker (an event with deleted = true) stays in the cloud so that other
+ * devices can still learn about the deletion. After this it is removed from the cloud.
+ * A phone that stayed offline for longer than this may bring a deleted event back.
+ */
+const val TOMBSTONE_TTL_MS = 60L * 24 * 60 * 60 * 1000
 
 /**
  * What [eventFromCloud] puts in [Event.image] for documents written before photos were backed
@@ -28,7 +37,7 @@ data class SyncPlan(
  */
 const val IMAGE_UNKNOWN = "?"
 
-fun planSync(local: List<Event>, remote: List<Event>): SyncPlan {
+fun planSync(local: List<Event>, remote: List<Event>, now: Long = System.currentTimeMillis()): SyncPlan {
     val localBySync = local.filter { it.syncId.isNotBlank() }.associateBy { it.syncId }
     val remoteBySync = remote.associateBy { it.syncId }
 
@@ -50,9 +59,17 @@ fun planSync(local: List<Event>, remote: List<Event>): SyncPlan {
         }
     }
 
+    // Old deletion markers go from the cloud, unless this device has a newer change to publish
+    val purgeRemote = remote.filter { r ->
+        r.deleted && now - r.updatedAt > TOMBSTONE_TTL_MS &&
+            (localBySync[r.syncId]?.let { it.updatedAt <= r.updatedAt } ?: true)
+    }
+    val purgeRemoteIds = purgeRemote.map { it.syncId }.toSet()
+
     val push = localBySync.values.filter { l ->
         val r = remoteBySync[l.syncId]
         when {
+            l.syncId in purgeRemoteIds -> false
             r == null -> !l.deleted
             l.updatedAt > r.updatedAt -> true
             // Legacy cloud copy without photo information: publish which photo this event has
@@ -60,9 +77,11 @@ fun planSync(local: List<Event>, remote: List<Event>): SyncPlan {
         }
     }
 
-    val purge = localBySync.values.filter { it.deleted && it.syncId !in remoteBySync }
+    val purge = localBySync.values.filter {
+        it.deleted && (it.syncId !in remoteBySync || it.syncId in purgeRemoteIds)
+    }
 
-    return SyncPlan(insert, update, push, purge)
+    return SyncPlan(insert, update, push, purge, purgeRemote)
 }
 
 // ---- Event <-> Firestore document ----

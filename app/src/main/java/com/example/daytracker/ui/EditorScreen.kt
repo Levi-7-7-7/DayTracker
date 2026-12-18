@@ -1,6 +1,18 @@
 // Day Tracker - Copyright (c) 2026 Lijo Thomas. Released under the MIT License (see LICENSE).
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.daytracker.ui
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+
+import com.example.daytracker.R
+import androidx.compose.ui.res.stringResource
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import android.net.Uri
@@ -109,7 +121,8 @@ fun EditorScreen(
     onClose: () -> Unit,
     onSave: (Event) -> Unit,
     onDelete: (Event) -> Unit,
-    onReset: (Event) -> Unit
+    /** Gets the saved event and the event as edited on screen (unsaved edits included). */
+    onReset: (saved: Event, edited: Event) -> Unit
 ) {
     val key = initial?.id ?: 0L
 
@@ -127,6 +140,7 @@ fun EditorScreen(
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,6 +149,28 @@ fun EditorScreen(
     fun discardIfUnsaved(name: String) {
         if (name.isNotEmpty() && name != initial?.image) ImageStore.delete(context, name)
     }
+
+    val startDay = remember(key) { initial?.date?.toEpochDay() ?: LocalDate.now().toEpochDay() }
+    val hasChanges = title != (initial?.title ?: "") ||
+        epochDay != startDay ||
+        category != (initial?.category ?: Category.BIRTHDAY.name) ||
+        note != (initial?.note ?: "") ||
+        repeats != (initial?.repeatsYearly ?: true) ||
+        remind != (initial?.reminderEnabled ?: false) ||
+        image != (initial?.image ?: "") ||
+        reminderMinutes != (initial?.reminderMinutes ?: -1)
+
+    /** Leaves the editor without saving: a photo picked here is only temporary, so it goes too. */
+    fun closeWithoutSaving() {
+        discardIfUnsaved(image)
+        onClose()
+    }
+
+    /** Back button and back arrow: ask first when there is something to lose. */
+    fun requestClose() {
+        if (hasChanges) showDiscardDialog = true else closeWithoutSaving()
+    }
+    BackHandler { requestClose() }
     // The picked (or existing) photo opens in the rotate/crop screen before it is saved
     var cropUri by rememberSaveable { mutableStateOf<String?>(null) }
     val pickImage = rememberLauncherForActivityResult(
@@ -149,12 +185,13 @@ fun EditorScreen(
     val date = LocalDate.ofEpochDay(epochDay)
     val today = LocalDate.now()
     val categoryType = Category.from(category)
+    val untitled = stringResource(R.string.editor_untitled)
     val isCounter = categoryType.isCounter
     // Habit counters never repeat yearly
     val repeatsEffective = repeats && !isCounter
     val draft = Event(
         id = key,
-        title = title.trim().ifBlank { "Untitled" },
+        title = title.trim().ifBlank { untitled },
         date = date,
         repeatsYearly = repeatsEffective,
         category = category,
@@ -163,17 +200,36 @@ fun EditorScreen(
         image = image
     )
 
+    /** The event as it is on screen right now, saved or not. */
+    fun editedEvent() = Event(
+        id = key,
+        title = title.trim().ifBlank { initial?.title.orEmpty() },
+        date = date,
+        repeatsYearly = repeatsEffective,
+        note = note.trim(),
+        category = category,
+        reminderEnabled = remind,
+        reminderMinutes = reminderMinutes,
+        // keep the counter history and the cloud identity when editing
+        bestStreakDays = initial?.bestStreakDays ?: 0,
+        resetCount = initial?.resetCount ?: 0,
+        syncId = initial?.syncId ?: "",
+        image = image
+    )
+
     val dateHint = when {
-        isCounter && date.isAfter(today) -> "Future start date: counts down until you begin."
-        isCounter && categoryType == Category.QUIT -> "The day you quit. Counts the days since."
-        isCounter -> "The day you started. Counts the days since."
-        repeats && date.isLeapDay() -> "Counts down to 29 February every year " +
-            "(28 February in years without a leap day)."
-        repeats -> "Counts down to the next ${date.dayOfMonth} " +
-            "${date.month.getDisplayName(TextStyle.FULL, Locale.getDefault())}, every year."
-        date.isAfter(today) -> "Future date: shows a countdown."
-        date.isEqual(today) -> "That's today."
-        else -> "Past date: shows how many days have passed."
+        isCounter && date.isAfter(today) -> stringResource(R.string.hint_future_start)
+        isCounter && categoryType == Category.QUIT -> stringResource(R.string.hint_quit_day)
+        isCounter -> stringResource(R.string.hint_habit_day)
+        repeats && date.isLeapDay() -> stringResource(R.string.hint_leap_yearly)
+        repeats -> stringResource(
+            R.string.hint_yearly,
+            date.dayOfMonth,
+            date.month.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        )
+        date.isAfter(today) -> stringResource(R.string.hint_future)
+        date.isEqual(today) -> stringResource(R.string.hint_today)
+        else -> stringResource(R.string.hint_past)
     }
 
     Scaffold(
@@ -181,16 +237,16 @@ fun EditorScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (initial == null) "New event" else "Edit event") },
+                title = { Text(stringResource(if (initial == null) R.string.editor_title_new else R.string.editor_title_edit)) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    IconButton(onClick = { requestClose() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
                     if (initial != null) {
                         IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_delete))
                         }
                     }
                 },
@@ -202,25 +258,7 @@ fun EditorScreen(
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Button(
-                    onClick = {
-                        onSave(
-                            Event(
-                                id = key,
-                                title = title.trim(),
-                                date = date,
-                                repeatsYearly = repeatsEffective,
-                                note = note.trim(),
-                                category = category,
-                                reminderEnabled = remind,
-                                reminderMinutes = reminderMinutes,
-                                // keep the counter history and the cloud identity when editing
-                                bestStreakDays = initial?.bestStreakDays ?: 0,
-                                resetCount = initial?.resetCount ?: 0,
-                                syncId = initial?.syncId ?: "",
-                                image = image
-                            )
-                        )
-                    },
+                    onClick = { onSave(editedEvent()) },
                     enabled = title.isNotBlank(),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -229,7 +267,7 @@ fun EditorScreen(
                         .navigationBarsPadding()
                         .height(52.dp)
                 ) {
-                    Text(if (initial == null) "Save event" else "Save changes")
+                    Text(stringResource(if (initial == null) R.string.editor_save_new else R.string.editor_save_changes))
                 }
             }
         }
@@ -241,9 +279,13 @@ fun EditorScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            HeroCard(label = "PREVIEW", event = draft, info = draft.computeInfo())
+            HeroCard(label = stringResource(R.string.hero_preview), event = draft, info = draft.computeInfo())
 
-            Text("Type", style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.editor_type),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() }
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -260,7 +302,7 @@ fun EditorScreen(
                                 repeats = c == Category.BIRTHDAY || c == Category.ANNIVERSARY
                             }
                         },
-                        label = { Text("${c.emoji} ${c.label}") }
+                        label = { Text(stringResource(R.string.editor_category_chip, c.emoji, stringResource(c.labelRes))) }
                     )
                 }
             }
@@ -268,13 +310,13 @@ fun EditorScreen(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it.take(60) },
-                label = { Text("Title") },
+                label = { Text(stringResource(R.string.editor_field_title)) },
                 placeholder = {
                     Text(
                         when (categoryType) {
-                            Category.QUIT -> "e.g. Quit sugar, Quit smoking"
-                            Category.HABIT -> "e.g. Morning walk, Read daily"
-                            else -> "e.g. Mom's birthday, Quit sugar"
+                            Category.QUIT -> stringResource(R.string.editor_placeholder_quit)
+                            Category.HABIT -> stringResource(R.string.editor_placeholder_habit)
+                            else -> stringResource(R.string.editor_placeholder_other)
                         }
                     )
                 },
@@ -292,9 +334,9 @@ fun EditorScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                 ) {
-                    Text("📅  ${date.pretty()}")
+                    Text(stringResource(R.string.editor_date_button, date.pretty()))
                 }
                 Text(
                     text = dateHint,
@@ -306,19 +348,24 @@ fun EditorScreen(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.take(300) },
-                label = { Text("Note (optional)") },
+                label = { Text(stringResource(R.string.editor_field_note)) },
                 minLines = 2,
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("Photo (optional)", style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.editor_photo_optional),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() }
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val thumb = rememberEventBitmap(image, 200)
+                val viewLabel = stringResource(R.string.action_view_photo)
                 var viewing by remember { mutableStateOf(false) }
                 if (viewing) EventPhotoViewer(image) { viewing = false }
                 Box(
@@ -326,55 +373,67 @@ fun EditorScreen(
                         .size(64.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                        .then(if (thumb != null) Modifier.clickable { viewing = true } else Modifier),
+                        .then(
+                            if (thumb != null) {
+                                Modifier.clickable(onClickLabel = viewLabel, role = Role.Button) { viewing = true }
+                            } else {
+                                Modifier
+                            }
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (thumb != null) {
                         Image(
                             bitmap = thumb,
-                            contentDescription = "Event photo",
+                            contentDescription = if (title.isBlank()) {
+                                stringResource(R.string.cd_event_photo)
+                            } else {
+                                stringResource(R.string.cd_event_photo_named, title)
+                            },
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Text(text = categoryType.emoji, fontSize = 28.sp)
+                        Text(
+                            text = categoryType.emoji,
+                            fontSize = 28.sp,
+                            modifier = Modifier.clearAndSetSemantics { }
+                        )
                     }
                 }
                 OutlinedButton(
                     onClick = {
                         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
-                ) { Text(if (image.isEmpty()) "Add photo" else "Change photo") }
+                ) { Text(stringResource(if (image.isEmpty()) R.string.editor_add_photo else R.string.editor_change_photo)) }
                 if (image.isNotEmpty()) {
-                    TextButton(onClick = { discardIfUnsaved(image); image = "" }) { Text("Remove") }
+                    TextButton(onClick = { discardIfUnsaved(image); image = "" }) { Text(stringResource(R.string.action_remove)) }
                 }
             }
             if (image.isNotEmpty()) {
                 TextButton(onClick = {
                     cropUri = Uri.fromFile(ImageStore.file(context, image)).toString()
-                }) { Text("Rotate / crop photo") }
+                }) { Text(stringResource(R.string.editor_rotate_crop)) }
             }
             Text(
-                "Photos are backed up to your account when you're signed in.",
+                stringResource(R.string.editor_photos_backed_up),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (!isCounter) {
                 SettingRow(
-                    title = "Repeat every year",
-                    subtitle = "Great for birthdays and anniversaries",
+                    title = stringResource(R.string.editor_repeat_title),
+                    subtitle = stringResource(R.string.editor_repeat_subtitle),
                     checked = repeats,
                     onCheckedChange = { repeats = it }
                 )
             }
             SettingRow(
-                title = "Remind me",
-                subtitle = if (isCounter) {
-                    "Celebrate milestones: 1, 3, 7, 14, 30, 90 days and more"
-                } else {
-                    "Day before, on the day, and every 100 days for past dates, at the time you pick"
-                },
+                title = stringResource(R.string.editor_remind_title),
+                subtitle = stringResource(
+                    if (isCounter) R.string.editor_remind_subtitle_counter else R.string.editor_remind_subtitle_event
+                ),
                 checked = remind,
                 onCheckedChange = { on ->
                     remind = on
@@ -397,19 +456,24 @@ fun EditorScreen(
                 } else {
                     defaultTime
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(onClick = { showTimePicker = true }) {
-                        Text("\u23F0  " + shown.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
+                        Text(
+                            stringResource(
+                                R.string.editor_time_button,
+                                shown.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+                            )
+                        )
                     }
                     if (reminderMinutes in 0..1439) {
-                        TextButton(onClick = { reminderMinutes = -1 }) { Text("Use default time") }
+                        TextButton(onClick = { reminderMinutes = -1 }) { Text(stringResource(R.string.editor_use_default_time)) }
                     } else {
                         Text(
-                            "Default time. Change it in Account & backup.",
+                            stringResource(R.string.editor_default_time_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -440,7 +504,7 @@ fun EditorScreen(
                 scope.launch {
                     val saved = withContext(Dispatchers.IO) { ImageStore.saveBitmap(context, bitmap) }
                     if (saved == null) {
-                        Toast.makeText(context, "Couldn't save that image", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.editor_toast_image_save_failed), Toast.LENGTH_SHORT).show()
                     } else {
                         discardIfUnsaved(image)
                         image = saved
@@ -460,10 +524,10 @@ fun EditorScreen(
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { epochDay = it.floorDiv(MILLIS_PER_DAY) }
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -483,15 +547,15 @@ fun EditorScreen(
         )
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
-            title = { Text("Reminder time") },
+            title = { Text(stringResource(R.string.editor_reminder_time_title)) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     reminderMinutes = timeState.hour * 60 + timeState.minute
                     showTimePicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
@@ -499,21 +563,38 @@ fun EditorScreen(
         val streak = initial.elapsedDays(initial.computeInfo())
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Start over?") },
+            title = { Text(stringResource(R.string.dialog_start_over_title)) },
             text = {
                 Text(
-                    "Your ${streak.daysText()} on \"${initial.title}\" will be kept in your " +
-                        "best streak, and the counter restarts from today. You can undo right after."
+                    stringResource(R.string.dialog_start_over_body, streak.daysText(context), initial.title) +
+                        if (hasChanges) stringResource(R.string.dialog_start_over_unsaved) else ""
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showResetDialog = false
-                    onReset(initial)
-                }) { Text("Start over") }
+                    onReset(initial, editedEvent())
+                }) { Text(stringResource(R.string.dialog_start_over_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showResetDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text(stringResource(R.string.dialog_discard_title)) },
+            text = { Text(stringResource(R.string.dialog_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    closeWithoutSaving()
+                }) { Text(stringResource(R.string.dialog_discard_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) { Text(stringResource(R.string.dialog_keep_editing)) }
             }
         )
     }
@@ -521,16 +602,17 @@ fun EditorScreen(
     if (showDeleteDialog && initial != null) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete this event?") },
-            text = { Text("\"${initial.title}\" will be removed. You can undo right after.") },
+            title = { Text(stringResource(R.string.dialog_delete_title)) },
+            text = { Text(stringResource(R.string.dialog_delete_body, initial.title)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
+                    discardIfUnsaved(image)
                     onDelete(initial)
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -544,7 +626,10 @@ private fun SettingRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -556,7 +641,7 @@ private fun SettingRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -567,6 +652,7 @@ private fun CounterStats(
     info: EventInfo,
     onStartOver: () -> Unit
 ) {
+    val context = LocalContext.current
     val elapsed = event.elapsedDays(info)
     val best = event.bestStreak(info)
     val next = nextMilestone(elapsed)
@@ -583,14 +669,14 @@ private fun CounterStats(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Your streak",
+                text = stringResource(R.string.stats_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Row(modifier = Modifier.fillMaxWidth()) {
-                StatItem("Current", elapsed.daysText(), Modifier.weight(1f))
-                StatItem("Best", best.daysText(), Modifier.weight(1f))
-                StatItem("Restarts", event.resetCount.toString(), Modifier.weight(1f))
+                StatItem(stringResource(R.string.stats_current), elapsed.daysText(context), Modifier.weight(1f))
+                StatItem(stringResource(R.string.stats_best), best.daysText(context), Modifier.weight(1f))
+                StatItem(stringResource(R.string.stats_restarts), event.resetCount.toString(), Modifier.weight(1f))
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LinearProgressIndicator(
@@ -601,7 +687,11 @@ private fun CounterStats(
                         .clip(RoundedCornerShape(4.dp))
                 )
                 Text(
-                    text = "Next milestone: ${next.daysText()} · ${(next - elapsed).daysText()} to go",
+                    text = stringResource(
+                        R.string.next_milestone,
+                        next.daysText(context),
+                        (next - elapsed).daysText(context)
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -614,7 +704,7 @@ private fun CounterStats(
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Start over from today")
+                Text(stringResource(R.string.stats_start_over))
             }
         }
     }

@@ -11,7 +11,25 @@ something started (a habit, a decision, a goal).
 3. Sync Project with Gradle Files.
 4. Run on an emulator or device (minSdk 26).
 
+You need a recent Android Studio and JDK 17 (the Gradle build uses Kotlin 2.3, Android Gradle
+Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug`.
+
 ## What's in this version
+- **Home-screen widget (after 1.7.0, not released yet):** long-press the home screen, choose
+  Widgets > Day Tracker > *Next up*. It shows your next upcoming event, or the longest running one
+  when nothing is coming up (the same choice as the card at the top of the app). Tap it to open that
+  event. It updates after every change and at midnight. The code is in `widget/`.
+- **Quality update (after 1.7.0, not released yet):**
+  - *Translatable text:* every word you see lives in `res/values/strings.xml` (day counts use
+    proper plurals). See "Translating the app" below.
+  - *Accessibility:* photos have spoken descriptions for TalkBack, switches work as one tap
+    target, section titles are headings, and layouts wrap instead of clipping when the system
+    font size is large.
+  - *Safer database upgrades:* Room exports a schema file for every database version and
+    migration tests check that old data survives each upgrade.
+  - *Automatic builds:* GitHub Actions runs the tests and builds the app on every push.
+  - *Newer libraries:* Kotlin 2.3, Android Gradle Plugin 8.13, Room 2.8, Compose BOM 2025.10,
+    Firebase BoM 34.4.
 - **Google Calendar (new in 1.7.0):** turn on "Add upcoming events to Google Calendar" in Account &
   backup. Upcoming and yearly events are added as all-day entries and follow your edits and deletes.
 - **More dependable reminders (1.7.0):** they work offline, use an exact alarm with a background
@@ -35,18 +53,52 @@ something started (a habit, a decision, a goal).
 - Days-since breakdown ("1 yr 2 mo 5 d") for longer spans
 - Reminders (9:00 by default, or your chosen time): day before, on the day, and every 100 days
   for past dates. Needs notification permission on Android 13+.
-- Rotate and crop a photo (free, 1:1, 4:3, 3:4, 16:9) when you add it; "Rotate / crop photo" edits an existing one
+- Rotate and crop a photo (free, 1:1, 4:3, 3:4, 16:9) when you add it; "Rotate / crop photo" edits an existing one; profile pictures get the same screen (square frame)
+- Back asks before discarding unsaved changes in the editor; "Start over" keeps unsaved edits
 - Optional photo on each event (backed up to your account when signed in), profile picture and editable name
 - Delete with Undo
 - Dark and light themes that follow the system
 - Database upgraded to version 6 (existing events are kept)
 
 ## Structure
-- `data/`      Room entity, categories, DAO, database + migration
+- `data/`      Room entity, categories, DAO, database (`AppDatabase`), migrations (`Migrations.kt`)
 - `ui/`        screens (`HomeScreen`, `EditorScreen`), view model, shared components, theme
 - `cloud/`     Firebase login + Firestore sync (`CloudRepository`), pure merge rules (`SyncPlanner`)
 - `reminder/`  notification channel, daily WorkManager job
+- `widget/`    home-screen widget (`NextUpWidget`) and its pure choice of event (`WidgetPicker`)
 - `util/`      date calculations (`computeInfo`) and text helpers
+- `app/schemas/` Room's exported database layout, one JSON file per version (commit these)
+- `.github/`   automatic build (`workflows/build.yml`) and weekly library updates (`dependabot.yml`)
+- `docs/`      privacy policy and delete-account pages for GitHub Pages (see `RELEASE.md`)
+
+## Translating the app
+All visible text is in `app/src/main/res/values/strings.xml`. To add a language, copy that file to
+`app/src/main/res/values-<code>/strings.xml` (for example `values-ml` for Malayalam or `values-hi`
+for Hindi) and translate the text. Android picks the language from the phone's settings, so no
+code changes are needed.
+- Keep `%1$s`, `%2$d` and similar placeholders in each string; you may move them to fit the
+  grammar of your language.
+- Day counts are `<plurals>`. Add the plural forms your language needs (`one`, `other`, and so on).
+- Leave `google_web_client_id` alone; it is not translated.
+
+## Tests and automatic builds
+- **Unit tests** (run anywhere): `./gradlew testDebugUnitTest`. They cover date maths, photo
+  cropping, reminder times, the sync merge rules, the widget's choice of event and the migration chain.
+- **Migration tests** (need an emulator or phone): `./gradlew connectedDebugAndroidTest`. They
+  create a database in an old version, fill it with events, upgrade it and check that nothing is lost.
+- **GitHub Actions** (`.github/workflows/build.yml`) runs on every push to `main` and every pull
+  request: unit tests and a debug build (the APK can be downloaded from the run), the migration
+  tests on an emulator, and lint (report only, it never fails the build). The build does not need
+  `google-services.json`; the app simply shows that cloud backup isn't set up.
+- **Dependabot** opens a pull request each week when a library has a new version. Check that the
+  build is green before merging it.
+
+## Changing the database
+Do this whenever you add, remove or change a field of the `Event` table:
+1. Raise `DATABASE_VERSION` in `data/Migrations.kt` and add a migration for the new version.
+2. Build once. Room writes `app/schemas/<new version>.json`; commit it with the code.
+3. Add a test for the new step to `MigrationTest` (in `androidTest`) and run it.
+Never edit or delete an old schema file. They are the record of what real users' phones have.
 
 ## Author
 Day Tracker was designed and built by **Lijo Thomas**.
