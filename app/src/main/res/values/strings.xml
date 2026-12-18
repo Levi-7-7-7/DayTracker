@@ -269,4 +269,14 @@
     <string name="widget_preview_unit">days left</string>
     <string name="widget_preview_date">Mar 3, 2027</string>
     <string name="widget_preview_date_long">Wednesday, March 3, 2027</string>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_subtitle">Ask for your fingerprint, face or screen lock when Day Tracker opens. Also hides the app in the recent apps list and blocks screenshots.</string>
+    <string name="app_lock_confirm_on">Turn on app lock</string>
+    <string name="app_lock_confirm_off">Turn off app lock</string>
+    <string name="app_lock_setup_needed">Set up a fingerprint, face or screen lock in your phone\'s settings first.</string>
+    <string name="lock_screen_title">Day Tracker is locked</string>
+    <string name="lock_screen_hint">Unlock to see your events.</string>
+    <string name="lock_unlock_button">Unlock</string>
+    <string name="lock_prompt_title">Unlock Day Tracker</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint, face or screen lock</string>
 </resources>

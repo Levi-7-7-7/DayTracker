@@ -21,6 +21,12 @@ Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug
   event. It updates after every change and at midnight. Drag its corners to resize it: small shows
   just the days and the event name, medium adds the label and date, and large adds the event's
   photo, the weekday and details like "Turning 27". The code is in `widget/`.
+- **App lock (new):** turn on *App lock* in Account and backup. Day Tracker then asks for your
+  fingerprint or face (or your phone's PIN, pattern or password) every time it opens, and again
+  after it has been in the background for 30 seconds. Turning the lock on or off also asks first.
+  While it is on, the app is hidden in the recent apps list and screenshots are blocked. If you
+  remove your phone's screen lock, the app lock switches itself off so you can't be locked out. The
+  code is in `applock/`.
 - **Account and security (1.8.0):**
   - Deleting your account asks for your password (or Google) inside the app, with no sign out and
     sign in first.
@@ -75,6 +81,7 @@ Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug
 - `ui/`        screens (`HomeScreen`, `EditorScreen`), view model, shared components, theme
 - `cloud/`     Firebase login + Firestore sync (`CloudRepository`), pure merge rules (`SyncPlanner`)
 - `reminder/`  notification channel, daily WorkManager job
+- `applock/`   app lock state (`AppLock`), the fingerprint prompt (`AppLockAuth`), relock rule (`AppLockPolicy`)
 - `widget/`    home-screen widget (`NextUpWidget`) and its pure choice of event (`WidgetPicker`)
 - `util/`      date calculations (`computeInfo`) and text helpers
 - `app/schemas/` Room's exported database layout, one JSON file per version (commit these)
@@ -93,7 +100,7 @@ code changes are needed.
 
 ## Tests and automatic builds
 - **Unit tests** (run anywhere): `./gradlew testDebugUnitTest`. They cover date maths, photo
-  cropping, reminder times, the sync merge rules, the widget's choice of event and the migration chain.
+  cropping, reminder times, the sync merge rules, the widget's choice of event, the app lock's relock rule and the migration chain.
 - **Migration tests** (need an emulator or phone): `./gradlew connectedDebugAndroidTest`. They
   create a database in an old version, fill it with events, upgrade it and check that nothing is lost.
 - **GitHub Actions** (`.github/workflows/build.yml`) runs on every push to `main` and every pull

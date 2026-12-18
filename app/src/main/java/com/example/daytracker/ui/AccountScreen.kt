@@ -417,6 +417,9 @@ fun AccountScreen(cloud: CloudRepository, onClose: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             CalendarSetting()
 
+            Spacer(Modifier.height(16.dp))
+            AppLockSetting()
+
             val uriHandler = LocalUriHandler.current
             val privacyUrl = stringResource(R.string.privacy_url)
             TextButton(onClick = { uriHandler.openUri(privacyUrl) }) { Text(stringResource(R.string.account_privacy_policy)) }
