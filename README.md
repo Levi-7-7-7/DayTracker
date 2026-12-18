@@ -1,4 +1,4 @@
-# Day Tracker (v1.7.0)
+# Day Tracker (v1.8.0)
 
 **Made by Lijo Thomas.**
 
@@ -15,11 +15,20 @@ You need a recent Android Studio and JDK 17 (the Gradle build uses Kotlin 2.3, A
 Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug`.
 
 ## What's in this version
-- **Home-screen widget (after 1.7.0, not released yet):** long-press the home screen, choose
+- **Home-screen widget (new in 1.8.0):** long-press the home screen, choose
   Widgets > Day Tracker > *Next up*. It shows your next upcoming event, or the longest running one
   when nothing is coming up (the same choice as the card at the top of the app). Tap it to open that
   event. It updates after every change and at midnight. The code is in `widget/`.
-- **Quality update (after 1.7.0, not released yet):**
+- **Account and security (1.8.0):**
+  - Deleting your account asks for your password (or Google) inside the app, with no sign out and
+    sign in first.
+  - Old deleted events are cleaned out of the cloud, your password is no longer kept in the saved
+    screen state, and your Google profile photo is cached.
+  - Firestore rules check the contents of every event, Firebase App Check is turned on, and new
+    email accounts must confirm their email address.
+- **Editor fixes (1.8.0):** Back asks before discarding changes, a photo you didn't save is removed
+  when the editor closes, and "Start over" keeps unsaved edits.
+- **Quality update (1.8.0):**
   - *Translatable text:* every word you see lives in `res/values/strings.xml` (day counts use
     proper plurals). See "Translating the app" below.
   - *Accessibility:* photos have spoken descriptions for TalkBack, switches work as one tap
@@ -54,7 +63,6 @@ Plugin 8.13 and Compose with Material 3). Command line: `./gradlew assembleDebug
 - Reminders (9:00 by default, or your chosen time): day before, on the day, and every 100 days
   for past dates. Needs notification permission on Android 13+.
 - Rotate and crop a photo (free, 1:1, 4:3, 3:4, 16:9) when you add it; "Rotate / crop photo" edits an existing one; profile pictures get the same screen (square frame)
-- Back asks before discarding unsaved changes in the editor; "Start over" keeps unsaved edits
 - Optional photo on each event (backed up to your account when signed in), profile picture and editable name
 - Delete with Undo
 - Dark and light themes that follow the system
