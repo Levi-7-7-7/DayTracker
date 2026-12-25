@@ -108,7 +108,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.11.1")
 
     // Cloud backup and login (see CLOUD_SETUP.md)
-    implementation(platform("com.google.firebase:firebase-bom:34.4.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     // App Check: Firebase only answers requests from this genuine app (Play Integrity). Debug
